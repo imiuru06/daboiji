@@ -20,7 +20,8 @@ def ffmpeg_exe() -> str:
 class FrameEncoder:
     def __init__(self, path: str, width: int, height: int, fps: float,
                  crf: int = 18, preset: str = "medium",
-                 pix_fmt: str = "yuv420p", audio_path: Optional[str] = None):
+                 pix_fmt: str = "yuv420p", audio_path: Optional[str] = None,
+                 maxrate: Optional[int] = None, bufsize: Optional[int] = None):
         self.path = path
         self.width = width
         self.height = height
@@ -37,6 +38,10 @@ class FrameEncoder:
             "-c:v", "libx264", "-preset", preset, "-crf", str(crf),
             "-pix_fmt", pix_fmt, "-movflags", "+faststart",
         ]
+        # VBV 상한(Mbps) — grain 등 압축불가 노이즈가 crf 만으론 못 잡는 비트레이트 폭증을 봉인.
+        # 기본 None = 상한 없음(기존 동작 불변). bufsize 미지정 시 maxrate*2.
+        if maxrate:
+            cmd += ["-maxrate", f"{maxrate}M", "-bufsize", f"{bufsize or maxrate * 2}M"]
         if audio_path:
             cmd += ["-c:a", "aac", "-b:a", "192k"]
         cmd += [path]

@@ -97,7 +97,8 @@ def render_frame(timeline: Timeline, ctx: RenderContext, t: float) -> np.ndarray
 
 def render(timeline: Timeline, out_path: str, *, crf: int = 18,
            preset: str = "medium", progress: Optional[Callable] = None,
-           t_start: float = 0.0, t_end: Optional[float] = None) -> RenderResult:
+           t_start: float = 0.0, t_end: Optional[float] = None,
+           maxrate: Optional[int] = None, bufsize: Optional[int] = None) -> RenderResult:
     """Render the timeline to MP4.
 
     ``t_start``/``t_end`` restrict output to a time window (seconds) — useful
@@ -119,7 +120,8 @@ def render(timeline: Timeline, out_path: str, *, crf: int = 18,
         audio_path = mix_audio(audio_clips, duration) if audio_clips else None
 
     enc = FrameEncoder(out_path, timeline.width, timeline.height, fps,
-                       crf=crf, preset=preset, audio_path=audio_path)
+                       crf=crf, preset=preset, audio_path=audio_path,
+                       maxrate=maxrate, bufsize=bufsize)
     try:
         for n, i in enumerate(range(f0, f1)):
             t = i / fps
