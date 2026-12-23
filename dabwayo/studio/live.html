@@ -6,69 +6,82 @@
 <title>다봐요 — 실시간 작업</title>
 <link rel="stylesheet" href="/theme.css"/>
 <style>
-  .grid2{ display:grid; gap:var(--space-4); grid-template-columns:minmax(0,1fr); }
+  .grid2{ display:grid; gap:0 var(--space-5); grid-template-columns:minmax(0,1fr); }
   .grid2 > div{ min-width:0; }
-  @media (min-width:900px){ .grid2{ grid-template-columns:minmax(0,1.6fr) minmax(0,1fr); } }
-  .head{ display:flex; align-items:center; gap:var(--space-2); flex-wrap:wrap; margin-bottom:var(--space-2); }
-  .head h1{ font-size:var(--t-lg); margin:0; letter-spacing:-.01em; }
-  .meta{ display:flex; gap:var(--space-3); align-items:baseline; flex-wrap:wrap; margin:var(--space-2) 0; }
-  .pct{ font-size:var(--t-xl); font-weight:750; font-variant-numeric:tabular-nums; }
-  .job{ display:block; color:var(--fg); margin-bottom:var(--space-2); }
-  .job:hover{ text-decoration:none; border-color:var(--line-strong); }
-  .strip{ display:flex; gap:4px; overflow-x:auto; padding:6px 0; } .strip img{ height:48px; border-radius:4px; flex:none; border:1px solid var(--line); }
-  .result video,.result audio{ width:100%; border-radius:var(--radius); }
-  .panel{ padding:var(--space-3) var(--space-4); margin-bottom:var(--space-4); }
+  @media (min-width:900px){ .grid2{ grid-template-columns:minmax(0,1.7fr) minmax(0,1fr); } }
+  .jobhead{ display:grid; grid-template-columns:auto minmax(0,1fr) auto; align-items:center; gap:2px var(--space-3); padding:var(--space-1) 0 var(--space-2); }
+  .jobhead .back{ color:var(--fg-muted); font-size:var(--t-sm); }
+  .jobhead h1{ margin:0; font-size:var(--t-md); font-weight:500; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .jobhead .pct{ font:500 var(--t-lg) var(--mono); font-variant-numeric:tabular-nums; text-align:right; }
+  .jobmeta{ display:flex; flex-wrap:wrap; gap:2px var(--space-3); align-items:center; font-size:var(--t-xs); color:var(--fg-faint); margin-bottom:var(--space-2); }
+  .jobmeta .mono{ font-variant-numeric:tabular-nums; }
+  .steps{ margin:var(--space-2) 0 var(--space-1); }
+  .tl-label{ font-size:var(--t-xs); color:var(--fg-faint); margin:var(--space-2) 0 4px; display:flex; gap:var(--space-2); }
+  .tl-label .mono{ margin-left:auto; }
+  .legend{ display:flex; flex-wrap:wrap; gap:2px var(--space-3); font-size:10.5px; color:var(--fg-faint); margin-top:4px; }
+  .legend i{ display:inline-block; width:10px; height:8px; margin-right:4px; vertical-align:-1px; border-radius:1px; }
+  .result video,.result audio{ width:100%; border-radius:var(--r-s); background:var(--tl-bg); }
+  .actions{ display:flex; gap:var(--space-2); padding:var(--space-3) 0; border-top:var(--hair); }
+  .actions .btn{ border-radius:var(--r-s); }
+  .jobrow{ display:grid; grid-template-columns:72px minmax(0,1fr) 44px; gap:2px var(--space-3); align-items:center; padding:var(--space-2) 0;
+    border-bottom:var(--hair); color:var(--fg); }
+  .jobrow:hover{ text-decoration:none; background:color-mix(in srgb, var(--surface-2) 50%, transparent); }
+  .jobrow .k{ font-weight:500; font-size:var(--t-sm); }
+  .jobrow .sub{ font:var(--t-xs) var(--mono); color:var(--fg-faint); }
+  .jobrow .p{ font:var(--t-sm) var(--mono); text-align:right; font-variant-numeric:tabular-nums; }
+  .jobrow .progress{ grid-column:1 / -1; }
   .hide{ display:none !important; }
 </style>
 </head>
 <body data-tab="live">
 <main class="page">
   <section id="listView">
-    <div class="panel__head"><h2>실시간 작업</h2><span class="count" id="count"></span></div>
-    <p class="muted" style="margin-top:0">TTS·자동 컷·생성 — 어떤 엔진이든 진행되는 동안 여기서 봅니다.</p>
-    <div id="jobs"><div class="skel" style="height:70px;margin-bottom:8px"></div><div class="skel" style="height:70px"></div></div>
+    <div class="sec__head" style="padding-top:var(--space-2)"><h2>실시간 작업</h2><span class="count" id="count"></span></div>
+    <p class="faint" style="margin:0 0 var(--space-2);font-size:var(--t-sm)">TTS·자동 컷·생성 — 엔진과 상관없이 도는 동안 여기서 본다</p>
+    <div id="jobs"><div class="skel" style="height:44px;margin-bottom:6px"></div><div class="skel" style="height:44px"></div></div>
   </section>
 
   <section id="jobView" class="hide">
-    <div class="head"><a href="/live" class="btn btn--ghost btn--sm">← 목록</a><h1 id="kind"></h1><span class="faint mono" id="engine"></span></div>
-    <div class="meta"><span class="st st--queued" id="status">대기</span><span class="pct" id="pct">0%</span>
-      <span class="muted" id="eta"></span><span class="faint mono" id="jid"></span></div>
+    <div class="jobhead"><a href="/live" class="back">← 목록</a><h1 id="kind"></h1><span class="pct" id="pct">0%</span></div>
+    <div class="jobmeta"><span class="st st--queued" id="status">대기</span><span class="mono" id="engine"></span>
+      <span class="mono" id="eta"></span><span class="mono" id="jid" style="margin-left:auto"></span></div>
     <div class="progress" id="bar"><i id="fill"></i></div>
-    <div class="steps" id="steps" style="margin-top:var(--space-2)"></div>
+    <div class="steps" id="steps"></div>
 
-    <div class="grid2" style="margin-top:var(--space-4)">
+    <div class="grid2">
       <div>
-        <div class="panel">
-          <div class="panel__head"><h2>미리보기</h2><span class="count" id="frameNote"></span></div>
-          <div class="viewer" id="viewer"><span class="badge" id="vbadge">대기</span></div>
+        <div class="sec">
+          <div class="sec__head"><h2>미리보기</h2><span class="count" id="frameNote"></span></div>
+          <div class="viewer" id="viewer"><span class="badge" id="vbadge">대기</span><span class="tc" id="vtc">00:00.0</span></div>
           <div class="strip" id="strip"></div>
         </div>
-        <div class="panel">
-          <div class="panel__head"><h2>타임라인</h2><span class="count" id="tlNote"></span></div>
-          <div class="section-label">원본 — 파형·장면 전환·무음·잘라낼 곳</div>
-          <div class="tl" style="margin:6px 0 10px">
-            <div class="tl-row"><b>원본</b><div class="tl-lane" id="srcLane"><svg id="wave" preserveAspectRatio="none" viewBox="0 0 1000 100"></svg><div class="tl-head" id="srcHead" style="left:0"></div></div></div>
-            <div class="tl-axis" id="srcAxis"></div>
+        <div class="sec">
+          <div class="sec__head"><h2>타임라인</h2><span class="count" id="tlNote"></span></div>
+          <div class="tl-label"><span>원본</span><span class="mono" id="srcDurL"></span></div>
+          <div class="tl">
+            <div class="tl-ruler" id="srcRuler"></div>
+            <div class="tl-row"><b>SRC</b><div class="tl-lane" id="srcLane"><div class="tl-scan" id="srcScan"></div><svg id="wave" preserveAspectRatio="none" viewBox="0 0 1000 100"></svg><div class="tl-head" id="srcHead"></div></div></div>
           </div>
-          <div class="section-label">결과 — 클립이 놓이는 순서대로</div>
-          <div class="tl" style="margin-top:6px">
-            <div class="tl-row"><b>V1</b><div class="tl-lane" id="v1"><div class="tl-head" id="outHead" style="left:0"></div></div></div>
+          <div class="legend"><span><i style="background:var(--fg-faint);height:4px"></i>무음</span><span><i style="background:var(--tl-bg);border-bottom:2px solid var(--danger)"></i>버림</span>
+            <span><i style="background:var(--fg);width:2px"></i>장면 전환</span><span><i style="background:var(--accent);height:2px"></i>남김</span></div>
+          <div class="tl-label"><span>결과 — 남긴 조각이 당겨 붙는다</span><span class="mono" id="outDurL"></span></div>
+          <div class="tl">
+            <div class="tl-ruler" id="outRuler"></div>
+            <div class="tl-row"><b>V1</b><div class="tl-lane" id="v1"><div class="tl-head" id="outHead"></div></div></div>
             <div class="tl-row"><b>A1</b><div class="tl-lane short" id="a1"></div></div>
-            <div class="tl-row"><b>T1</b><div class="tl-lane short" id="t1"><span class="faint" style="font-size:11px;padding:3px 8px;display:block">자막 트랙</span></div></div>
-            <div class="tl-axis" id="outAxis"></div>
+            <div class="tl-row"><b>T1</b><div class="tl-lane short" id="t1"><span class="tl-note">자막 없음</span></div></div>
           </div>
-          <div class="section-label">샷 상태</div>
           <div class="shotboard" id="shotBoard"></div>
         </div>
-        <div class="panel result"><div class="panel__head"><h2>결과</h2></div><div id="result" class="muted">끝나면 여기서 바로 재생됩니다.</div></div>
+        <div class="sec result"><div class="sec__head"><h2>결과</h2></div><div id="result" class="faint" style="font-size:var(--t-sm)">끝나면 여기서 바로 재생</div></div>
       </div>
       <div>
-        <div class="panel">
-          <div class="panel__head"><h2>AI·엔진 과정</h2><span class="count" id="aiN"></span></div>
-          <div class="ai" id="ai"><div class="empty-state">판단이 생기면 여기 흐릅니다.</div></div>
+        <div class="sec">
+          <div class="sec__head"><h2>판단·엔진 과정</h2><span class="count" id="aiN"></span></div>
+          <div class="ai" id="ai"><div class="empty-state">판단이 생기면 여기 쌓임</div></div>
         </div>
-        <div class="panel"><div class="panel__head"><h2>로그</h2></div><div class="logbox" id="log"></div></div>
-        <div class="row"><button class="btn btn--ghost" id="cancel">취소</button><button class="btn btn--ghost" id="notify">끝나면 알림</button></div>
+        <div class="sec"><div class="sec__head"><h2>로그</h2></div><div class="logbox" id="log"></div></div>
+        <div class="actions"><button class="btn btn--ghost btn--sm" id="cancel">취소</button><button class="btn btn--ghost btn--sm" id="notify">끝나면 알림</button></div>
       </div>
     </div>
   </section>
@@ -78,49 +91,76 @@
 const D=window.DBW, h=D.h, $=i=>document.getElementById(i);
 D.mountShell('실시간');
 const ST={queued:'대기',running:'진행 중',done:'완료',error:'실패',failed:'실패',cancelled:'취소됨',stale:'멈춤(갱신 없음)'};
+const REDUCE=window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches;
 const m=location.pathname.match(/^\/live\/([0-9a-f]{6,32})$/);
 
 async function loadList(){
   try{
     const d=await (await fetch('/api/live/jobs')).json();
-    if(!d.enabled){$('jobs').innerHTML='<div class="empty-state">실시간 작업 폴더가 설정되지 않았습니다(DABWAYO_LIVE_DIR).</div>';return}
-    $('count').textContent=d.jobs.length+'개';
-    $('jobs').innerHTML=d.jobs.length?d.jobs.map(j=>{const p=+j.pct||0,s=j.status||'queued';return `<a class="panel job" href="/live/${h(j.job_id)}">
-      <div class="row"><span class="st st--${h(s)}">${h(ST[s]||s)}</span><b>${h(j.kind)}</b><span class="faint mono">${h(j.engine||'')}</span>
-      <span class="muted">${h(j.stage||'')}</span><b style="margin-left:auto" class="mono">${Math.round(p)}%</b></div>
-      <div class="progress ${s==='running'?'running':s==='done'?'done':''}" style="margin-top:8px"><i style="width:${p}%"></i></div>
-      <div class="faint mono" style="font-size:11px;margin-top:4px">${h((j.updated_at||j.started_at||'').slice(5,19))} · ${h(j.job_id)}</div></a>`}).join('')
-      :'<div class="empty-state">아직 작업이 없습니다.</div>';
+    if(!d.enabled){$('jobs').innerHTML='<div class="empty-state">실시간 작업 폴더가 설정되지 않음(DABWAYO_LIVE_DIR)</div>';return}
+    $('count').textContent=d.jobs.length;
+    $('jobs').innerHTML=d.jobs.length?d.jobs.map(j=>{const p=+j.pct||0,s=j.status||'queued';return `<a class="jobrow" href="/live/${h(j.job_id)}">
+      <span class="st st--${h(s)}">${h(ST[s]||s)}</span>
+      <span><span class="k">${h(j.kind)}</span> <span class="sub">${h(j.engine||'')} · ${h(j.stage||'')}</span><br>
+      <span class="sub">${h(String(j.updated_at||j.started_at||'').slice(5,19).replace('T',' '))} · ${h(j.job_id)}</span></span>
+      <span class="p">${Math.round(p)}%</span>
+      <div class="progress ${s==='done'?'done':(s==='error'||s==='stale')?'failed':''}"><i style="transform:scaleX(${p/100})"></i></div></a>`}).join('')
+      :'<div class="empty-state">아직 작업 없음</div>';
   }catch(e){}
 }
 
 function jobPage(job){
   $('listView').classList.add('hide');$('jobView').classList.remove('hide');$('jid').textContent=job;
   const api='/api/live/'+job, file=rel=>'/live-files/'+job+'/'+String(rel).split('/').map(encodeURIComponent).join('/');
-  let stages=[],done=false,logN=0,aiN=0,srcDur=0,outDur=0,peaks=[],frames=0;
+  let stages=[],done=false,logN=0,aiN=0,srcDur=0,outDur=0,peaks=[],frames=0,waveQ=false,plan=null,ghosted=false,srcPos=0,outPos=0;
   const pctOf=(t,d)=>d>0?Math.max(0,Math.min(100,t/d*100)):0;
+  const tc=s=>{s=Math.max(0,+s||0);const mm=Math.floor(s/60),ss=(s%60);return String(mm).padStart(2,'0')+':'+ss.toFixed(1).padStart(4,'0')};
   const status=s=>{$('status').textContent=ST[s]||s;$('status').className='st st--'+s;
-    $('bar').className='progress '+(s==='running'?'running':s==='done'?'done':(s==='error'||s==='stale')?'failed':'');$('vbadge').textContent=ST[s]||s};
-  const pct=(p,eta)=>{if(p==null)return;$('fill').style.width=p+'%';$('pct').textContent=Math.round(p)+'%';$('eta').textContent=(eta!=null&&p<100)?'남은 시간 약 '+D.fmt(eta):''};
+    $('bar').className='progress '+(s==='done'?'done':(s==='error'||s==='stale')?'failed':'');$('vbadge').textContent=ST[s]||s};
+  const pct=(p,eta)=>{if(p==null)return;$('fill').style.transform='scaleX('+(p/100)+')';$('pct').textContent=Math.round(p)+'%';$('eta').textContent=(eta!=null&&p<100)?'남음 '+D.fmt(eta):''};
   const drawSteps=()=>{$('steps').innerHTML=stages.map((s,i)=>`<span class="${i===stages.length-1&&!done?'now':'past'}">${h(s)}</span>`).join('')};
-  const axis=(el,d)=>{el.innerHTML=d>0?[0,.25,.5,.75,1].map(f=>`<span>${(d*f).toFixed(d>60?0:1)}s</span>`).join(''):''};
-  const log=ev=>{const l=$('log'),x=document.createElement('div');x.textContent=(ev.at||'').slice(11,19)+'  '+(ev.type==='log'?'':'['+ev.type+(ev.stage?' '+ev.stage:'')+'] ')+(ev.msg||'');
+  const ruler=(el,d)=>{if(!(d>0)){el.innerHTML='';return}const n=d>240?6:d>60?5:4;el.innerHTML=[...Array(n).keys()].map(k=>{const f=k/n;
+    return `<span style="left:${(f*100).toFixed(2)}%">${tc(d*f).slice(0,5)}</span>`}).join('')};
+  const log=ev=>{const l=$('log'),x=document.createElement('div');x.textContent=String(ev.at||'').slice(11,19)+'  '+(ev.type==='log'?'':'['+ev.type+(ev.stage?' '+ev.stage:'')+'] ')+(ev.msg||'');
     l.appendChild(x);if(++logN>400)l.removeChild(l.firstChild);l.scrollTop=l.scrollHeight};
-  const ai=(cls,who,text)=>{const box=$('ai');if(!aiN)box.innerHTML='';const x=document.createElement('div');x.className='ai-step '+cls;
-    x.innerHTML=`<div class="who">${h(who)}</div><div>${h(text)}</div>`;box.appendChild(x);if(++aiN>300)box.removeChild(box.firstChild);
-    box.scrollTop=box.scrollHeight;$('aiN').textContent=aiN+'건'};
-  const frame=rel=>{const v=$('viewer'),im=document.createElement('img');im.src=file(rel);im.onload=()=>{im.classList.add('show');
+  const DL={keep:'KEEP',drop:'DROP',tool:'RUN'};
+  const tally={keep:0,drop:0};
+  const ai=(cls,who,text,at,rng)=>{const box=$('ai');if(!aiN)box.innerHTML='';const x=document.createElement('div');x.className='ai-step '+cls;
+    x.innerHTML=`<span class="t">${h(String(at||'').slice(11,19))}</span><span class="d">${h(DL[cls]||'·')}</span>`+
+      `<span><span class="who">${h(who)}</span>${rng?` <span class="who rng">${h(rng)}</span>`:''}<br><span class="why">${h(text)}</span></span>`;
+    box.appendChild(x);if(++aiN>300)box.removeChild(box.firstChild);box.scrollTop=box.scrollHeight;if(cls in tally)tally[cls]++;
+    $('aiN').textContent=(tally.keep||tally.drop)?'KEEP '+tally.keep+' · DROP '+tally.drop:aiN};
+  const frame=rel=>{const v=$('viewer'),im=document.createElement('img');im.src=file(rel);im.onload=()=>{requestAnimationFrame(()=>im.classList.add('show'));
       const old=v.querySelectorAll('img');if(old.length>2)old[0].remove()};v.appendChild(im);
-    const s=document.createElement('img');s.src=file(rel);s.loading='lazy';$('strip').appendChild(s);$('strip').scrollLeft=1e9;$('frameNote').textContent=(++frames)+'장'};
-  const drawWave=()=>{if(!srcDur||!peaks.length)return;const W=1000;let d='';
-    peaks.forEach(p=>{const x=pctOf(p.t,srcDur)*W/100,w=Math.max(1,pctOf(p.dt,srcDur)*W/100),y=Math.max(1,p.v*48);d+=`M${x.toFixed(1)} ${(50-y).toFixed(1)}h${w.toFixed(1)}v${(2*y).toFixed(1)}h${(-w).toFixed(1)}z`});
+    const s=document.createElement('img');s.src=file(rel);s.loading='lazy';$('strip').appendChild(s);$('strip').scrollLeft=1e9;$('frameNote').textContent=++frames};
+  // 파형은 이벤트가 몰려도 한 프레임에 한 번만 다시 그림(휴대폰 끊김 방지)
+  const drawWave=()=>{waveQ=false;if(!srcDur||!peaks.length)return;const W=1000;let d='';
+    peaks.forEach(p=>{const x=pctOf(p.t,srcDur)*W/100,w=Math.max(1,pctOf(p.dt,srcDur)*W/100),y=Math.max(1,p.v*46);d+=`M${x.toFixed(1)} ${(50-y).toFixed(1)}h${w.toFixed(1)}v${(2*y).toFixed(1)}h${(-w).toFixed(1)}z`});
     $('wave').innerHTML=`<path class="wave" d="${d}"/>`};
   const mark=(lane,cls,s,e,title)=>{const el=document.createElement('div');el.className=cls;el.style.left=pctOf(s,srcDur)+'%';
-    if(e!=null)el.style.width=Math.max(.3,pctOf(e-s,srcDur))+'%';if(title)el.title=title;$(lane).appendChild(el)};
-  const place=ev=>{const v=document.createElement('div');v.className='tl-clip';v.id='clip'+ev.i;v.style.left=pctOf(ev.out_at,outDur)+'%';v.style.width=Math.max(.5,pctOf(ev.dur,outDur))+'%';
-    v.innerHTML=ev.thumb?`<img src="${h(file(ev.thumb))}" alt="">`:'';v.title=`#${ev.i+1} 원본 ${ev.src_s}–${ev.src_e}s`;$('v1').appendChild(v);
+    if(e!=null)el.style.width=Math.max(.3,pctOf(e-s,srcDur))+'%';if(title)el.title=title;$(lane).appendChild(el);return el};
+  // 클립이 원본 자리에서 출발해 결과 자리로 당겨 붙는다(ripple) — 무엇이 어디로 갔는지 보이게
+  const place=ev=>{const lane=$('v1'),v=document.createElement('div');v.className='tl-clip';v.id='clip'+ev.i;
+    v.style.left=pctOf(ev.out_at,outDur)+'%';v.style.width=Math.max(.5,pctOf(ev.dur,outDur))+'%';
+    v.innerHTML=ev.thumb?`<img src="${h(file(ev.thumb))}" alt="">`:'';v.title=`#${ev.i+1} 원본 ${tc(ev.src_s)}–${tc(ev.src_e)}`;lane.appendChild(v);
     const a=document.createElement('div');a.className='tl-clip audio';a.style.left=v.style.left;a.style.width=v.style.width;$('a1').appendChild(a);
-    $('tlNote').textContent=$('v1').querySelectorAll('.tl-clip').length+'클립'};
+    mark('srcLane','tl-take',ev.src_s,ev.src_e);
+    if(!REDUCE&&srcDur&&v.animate){const lw=lane.clientWidth,dx=(pctOf(ev.src_s,srcDur)-pctOf(ev.out_at,outDur))/100*lw;
+      const k=[{transform:`translateX(${dx.toFixed(1)}px)`,opacity:.35},{transform:'none',opacity:1}],o={duration:520,easing:'cubic-bezier(.16,1,.3,1)'};
+      v.animate(k,o);a.animate(k,o)}
+    const g=$('ghost'+ev.i);if(g)g.remove();if(ev.thumb)frame(ev.thumb);
+    $('tlNote').textContent=lane.querySelectorAll('.tl-clip').length+(plan?' / '+plan.length:'')+' clips'};
+  // 재생 헤드는 transform 으로만 움직인다(레이아웃 없이 — 휴대폰에서 끊기지 않게)
+  const head=(el,lane,frac)=>{el.style.transform='translateX('+(Math.max(0,Math.min(1,frac))*$(lane).clientWidth).toFixed(1)+'px)'};
+  const heads=()=>{if(srcDur){head($('srcHead'),'srcLane',srcPos/srcDur);$('srcScan').style.transform='scaleX('+Math.min(1,srcPos/srcDur)+')'}
+    if(outDur)head($('outHead'),'v1',outPos/outDur)};
+  window.addEventListener('resize',heads);
+  // plan 단계: 계획된 샷을 결과 트랙에 흐린 윤곽으로 미리 놓는다(render 가 하나씩 실제 클립으로 채움)
+  const ghosts=()=>{if(ghosted||!plan||!outDur)return;ghosted=true;let at=0;
+    plan.forEach(x=>{const g=document.createElement('div');g.className='tl-ghost';g.id='ghost'+x.i;g.style.left=pctOf(at,outDur)+'%';
+      g.style.width=Math.max(.5,pctOf(x.e-x.s,outDur))+'%';g.dataset.a=at;g.dataset.b=at+(x.e-x.s);$('v1').appendChild(g);at+=x.e-x.s});
+    $('tlNote').textContent='0 / '+plan.length+' clips'};
+  const ghostOn=t=>{$('v1').querySelectorAll('.tl-ghost').forEach(g=>g.classList.toggle('on',t>=+g.dataset.a&&t<+g.dataset.b))};
   const notify=msg=>{try{if(navigator.vibrate)navigator.vibrate(200);if(window.Notification&&Notification.permission==='granted')new Notification('다봐요 작업',{body:msg})}catch(e){}};
 
   fetch(api).then(r=>r.json()).then(j=>{$('kind').textContent=j.kind||'';$('engine').textContent=j.engine||'';status(j.status||'queued')}).catch(()=>{});
@@ -128,30 +168,31 @@ function jobPage(job){
   es.onmessage=e=>{let ev;try{ev=JSON.parse(e.data)}catch(_){return}
     if(ev.kind)$('kind').textContent=ev.kind;if(ev.engine)$('engine').textContent=ev.engine;
     switch(ev.type){
-      case 'stage': if(stages[stages.length-1]!==ev.stage)stages.push(ev.stage);drawSteps();status('running');ai('tool',(ev.engine||'실행기')+' · '+ev.stage,ev.msg||ev.stage+' 시작');break;
-      case 'timeline': if(ev.duration){srcDur=ev.duration;axis($('srcAxis'),srcDur)}if(ev.out_duration){outDur=ev.out_duration;axis($('outAxis'),outDur)}break;
-      case 'waveform': (ev.peaks||[]).forEach((v,k)=>peaks.push({t:ev.start+k*ev.step,dt:ev.step,v:v}));drawWave();break;
-      case 'scene_cut': mark('srcLane','tl-scene',ev.t,null,'장면 전환 '+ev.t+'s');break;
-      case 'silence': mark('srcLane','tl-sil',ev.s,ev.e,'무음 '+ev.s+'–'+ev.e+'s');break;
-      case 'cut_marked': mark('srcLane','tl-cut',ev.s,ev.e,ev.reason||'잘라냄');break;
+      case 'stage': if(stages[stages.length-1]!==ev.stage)stages.push(ev.stage);drawSteps();status('running');ai('tool',(ev.engine||'실행기')+' · '+ev.stage,ev.msg||ev.stage+' 시작',ev.at);break;
+      case 'timeline': if(ev.duration){srcDur=ev.duration;ruler($('srcRuler'),srcDur);$('srcDurL').textContent=tc(srcDur)}
+        if(ev.out_duration){outDur=ev.out_duration;ruler($('outRuler'),outDur);$('outDurL').textContent=tc(outDur)+(srcDur?'  (−'+Math.round((1-outDur/srcDur)*100)+'%)':'');ghosts()}break;
+      case 'waveform': (ev.peaks||[]).forEach((v,k)=>peaks.push({t:ev.start+k*ev.step,dt:ev.step,v:v}));if(!waveQ){waveQ=true;requestAnimationFrame(drawWave)}break;
+      case 'scene_cut': mark('srcLane','tl-scene',ev.t,null,'장면 전환 '+tc(ev.t));break;
+      case 'silence': mark('srcLane','tl-sil',ev.s,ev.e,'무음 '+tc(ev.s)+'–'+tc(ev.e));break;
+      case 'cut_marked': mark('srcLane','tl-cut',ev.s,ev.e,ev.reason||'버림');break;
       case 'clip_placed': place(ev);break;
-      case 'shots': {const st={'대기':'queued','자르는 중':'running','완료':'done'};
-        $('shotBoard').innerHTML=(ev.shots||[]).map(x=>`<span class="st st--${st[x.status]||'queued'}" title="원본 ${h(x.s)}–${h(x.e)}s">#${h(x.i+1)} ${h(x.status)}</span>`).join('');break}
+      case 'shots': {const st={'대기':'','자르는 중':'running','완료':'done'};if(!plan){plan=(ev.shots||[]).map(x=>({i:x.i,s:+x.s,e:+x.e}));ghosts()}
+        $('shotBoard').innerHTML=(ev.shots||[]).map(x=>`<span class="${st[x.status]||''}" title="#${h(x.i+1)} ${h(x.status)} · 원본 ${h(tc(x.s))}–${h(tc(x.e))}">${h(x.i+1)}</span>`).join('');break}
       case 'region': {const a=$('a1'),r=document.createElement('div');r.className='tl-reg';r.style.left=pctOf(ev.s,outDur)+'%';r.style.width=pctOf(ev.e-ev.s,outDur)+'%';r.title=ev.op||'';a.appendChild(r);break}
-      case 'ai_step': ai(ev.decision||'',(ev.actor||'AI')+' · '+(ev.step||''),ev.reason||ev.msg||'');break;
+      case 'ai_step': ai(ev.decision||'',ev.actor||'AI',ev.reason||ev.msg||'',ev.at,ev.step||'');break;
       case 'frame': if(ev.frame)frame(ev.frame);break;
     }
     if(ev.pct!=null)pct(ev.pct,ev.eta_s);
-    if(ev.pos_s!=null&&srcDur)$('srcHead').style.left=pctOf(ev.pos_s,srcDur)+'%';
-    if(ev.out_pos_s!=null&&outDur){$('outHead').style.left=pctOf(ev.out_pos_s,outDur)+'%'}
+    if(ev.pos_s!=null){srcPos=ev.pos_s;heads();$('vtc').textContent=tc(ev.pos_s)}
+    if(ev.out_pos_s!=null){outPos=ev.out_pos_s;heads();ghostOn(outPos);$('vtc').textContent=tc(ev.out_pos_s)}
     if(['queued','log','done','error','cancelled','stale'].includes(ev.type))log(ev);
     if(['done','error','cancelled','stale'].includes(ev.type)){done=true;status(ev.type);drawSteps();$('cancel').disabled=true;es.close();
       if(ev.type==='done'){pct(100,0);if(ev.out){const u=h(file(ev.out));$('result').innerHTML=/\.(mp4|webm)$/.test(ev.out)?
         `<video controls playsinline src="${u}"></video>`:/\.(wav|mp3|flac)$/.test(ev.out)?`<audio controls src="${u}"></audio>`:`<a href="${u}">${h(ev.out)}</a>`}}
       D.toast((ev.type==='done'?'완료 — ':'멈춤 — ')+(ev.msg||''),ev.type==='done'?'done':'failed');notify((ev.type==='done'?'완료: ':'멈춤: ')+(ev.msg||''))}};
   es.onerror=()=>{if(done)es.close()};
-  $('cancel').onclick=()=>fetch(api+'/cancel',{method:'POST'}).then(r=>{D.toast(r.ok?'취소 요청 — 다음 단계 사이에 멈춥니다':'취소 실패',r.ok?'':'failed')});
-  $('notify').onclick=()=>{if(window.Notification)Notification.requestPermission().then(p=>D.toast(p==='granted'?'끝나면 알림을 보냅니다':'알림이 거부됐습니다'))};
+  $('cancel').onclick=()=>fetch(api+'/cancel',{method:'POST'}).then(r=>{D.toast(r.ok?'취소 요청 — 다음 단계 사이에 멈춘다':'취소 실패',r.ok?'':'failed')});
+  $('notify').onclick=()=>{if(window.Notification)Notification.requestPermission().then(p=>D.toast(p==='granted'?'끝나면 알림을 보낸다':'알림이 거부됐다'))};
 }
 if(m)jobPage(m[1]);else{loadList();setInterval(loadList,3000)}
 </script>
