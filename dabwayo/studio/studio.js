@@ -45,7 +45,7 @@ async function refreshProjects(){
 }
 $('#proj').onchange=async e=>{if(e.target.value){PID=e.target.value;setPath(PID,true);await loadProject();}};
 async function createProject(){
-  const r=await api('POST','/api/projects',{width:1280,height:720,fps:24,name:'studio-'+Date.now()%10000});
+  const r=await api('POST','/api/projects',{width:1080,height:1920,fps:30,name:'새 프로젝트 '+new Date().toLocaleString('ko-KR',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'})});
   PID=r.project_id;setPath(PID,true);await refreshProjects();await loadProject();toast('프로젝트 생성됨');
 }
 async function renameProject(){

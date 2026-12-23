@@ -595,7 +595,25 @@ def _chat(h, m, body):
 def _render(h, m, body):
     r = M.render_project(m.group(1), crf=body.get("crf", 20), preset=body.get("preset", "veryfast"))
     r["url"] = "/files/" + os.path.basename(r["path"])
+    try:                                    # 항목 1260 IA-4: 완성본은 프로젝트에 이어진 결과(자산)로 남긴다
+        r["asset"] = _register_render(m.group(1), r["path"])["id"]
+    except Exception:                       # noqa: BLE001 — 등록 실패가 렌더 응답을 막지 않는다
+        traceback.print_exc()
     return 200, r, None
+
+
+def _register_render(pid, path):
+    """같은 파일을 다시 렌더하면 같은 자산을 갱신한다(중복 자산 없음). 구간 미리보기는 등록하지 않는다."""
+    from .. import assets
+    rec = assets.find_by_path(path)
+    if rec is None:
+        return assets.register(path, kind="video", role="render",
+                               source={"action": "render", "project_id": pid}, projects=[pid])
+    rec["media"] = assets.probe_media(path)
+    rec.setdefault("source", {}).setdefault("project_id", pid)
+    if pid not in rec.setdefault("projects", []):
+        rec["projects"].append(pid)
+    return assets._write(rec)
 
 
 @route("POST", r"/api/projects/([0-9a-f]+)/render_range")

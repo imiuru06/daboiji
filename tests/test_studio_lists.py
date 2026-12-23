@@ -427,3 +427,14 @@ def test_ia3_review_fixes_static():
     assert "section = a.dataset.s" not in rd("library.html")
     for n in ("sheets.html", "board.html", "library.html", "dashboard.html"):
         assert not _re.search(r"font-weight:\s*[6-9]\d\d", rd(n)), n
+
+
+def test_ia4_render_registers_one_project_asset(tmp_path):
+    """IA-4: 완성 렌더는 프로젝트에 이어진 자산 하나 — 다시 렌더해도 같은 자산을 갱신한다."""
+    from dabwayo.studio import server as S
+    f = tmp_path / "abc123.mp4"
+    f.write_bytes(b"\x00" * 16)
+    a = S._register_render("abc123", str(f))
+    b = S._register_render("abc123", str(f))
+    assert a["id"] == b["id"] and b["role"] == "render"
+    assert b["projects"] == ["abc123"] and b["source"]["project_id"] == "abc123"
