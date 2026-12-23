@@ -165,10 +165,10 @@ def test_theme_text_tokens_meet_wcag_aa():
         return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]
 
     blocks = [b for b in re.findall(r"\{([^{}]*)\}", theme) if "--fg-faint:" in b]
-    assert len(blocks) >= 2
+    assert len(blocks) == 4   # 밝음·어둠 × (기본·data-theme)
     for b in blocks:
         tok = dict(re.findall(r"(--[\w-]+):(#[0-9a-fA-F]{6})", b))
-        for fg in [f for f in ("--fg", "--fg-muted", "--fg-faint", "--accent", "--good", "--warn", "--danger") if f in tok]:
+        for fg in ("--fg", "--fg-muted", "--fg-faint", "--accent", "--good", "--warn", "--danger"):
             for bg in ("--bg", "--surface", "--surface-2", "--inset"):
                 a, z = sorted((lum(tok[fg]), lum(tok[bg])))
                 assert (z + 0.05) / (a + 0.05) >= 4.5, (fg, tok[fg], bg, tok[bg])
