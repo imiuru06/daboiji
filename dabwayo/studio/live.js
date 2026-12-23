@@ -210,20 +210,27 @@ function jobPage(job) {
   const quiet = setInterval(function () { if (done) { clearInterval(quiet); return; }
     if (stage && stageT && Date.now() - evT > 3000) $('eta').textContent = stage + ' ' + Math.round((Date.now() - stageT) / 1000) + '초째'; }, 1000);
   // 완료 뒤 원본/결과 A/B — 같은 순간끼리(계획의 조각 a↔s). 원본은 실행기가 만든 저해상 사본(proxy 이벤트)
-  const outToSrc = function (t) { const k = plan && plan.find(function (x) { return x.a != null && t >= x.a && t < x.b; }); return k ? k.s + (t - k.a) : null; };
+  let abMode = 'out';        // 지금 재생기가 보이는 쪽 — 결과 시간축 이동(seek)은 원본일 때 원본 시각으로 바꿔 간다
+  const outToSrc = function (t) { if (!plan) return null; const k = plan.find(function (x) { return x.a != null && t >= x.a && t < x.b; });
+    if (k) return k.s + (t - k.a); const last = plan.filter(function (x) { return x.a != null; }).pop(); return last && t >= last.b ? last.e : null; };
   const srcToOut = function (t) { if (!plan) return 0; const k = plan.find(function (x) { return x.a != null && t >= x.s && t < x.e; });
     if (k) return k.a + (t - k.s); const nx = plan.find(function (x) { return x.a != null && x.s > t; }); return nx ? nx.a : outDur; };
   const abSwitch = function () { const v = $('result').querySelector('video'); if (!v || !proxy || !plan) return;
     const bar = document.createElement('div'); bar.className = 'ab'; bar.setAttribute('role', 'group'); bar.setAttribute('aria-label', '원본과 결과 비교');
-    bar.innerHTML = '<button class="btn btn--ghost btn--sm" data-ab="out" aria-pressed="true">결과</button><button class="btn btn--ghost btn--sm" data-ab="src" aria-pressed="false">원본</button><span class="mono faint" id="abNote"></span>';
-    $('result').insertBefore(bar, v); const srcs = {out: v.currentSrc || v.src, src: file(proxy)}; let now = 'out';
-    bar.addEventListener('click', function (e) { const b = e.target.closest('button'); if (!b || b.dataset.ab === now) return;
-      const t = v.currentTime, playing = !v.paused, to = b.dataset.ab, at = to === 'src' ? outToSrc(t) : srcToOut(t);
-      now = to; bar.querySelectorAll('button').forEach(function (x) { x.setAttribute('aria-pressed', String(x.dataset.ab === now)); });
-      $('abNote').textContent = to === 'src' ? (at == null ? '' : '원본 ' + tc(at)) : '';
-      [].forEach.call(v.textTracks || [], function (tr) { tr.mode = to === 'src' ? 'disabled' : 'showing'; });   // 자막은 결과 시간축
-      v.src = srcs[to]; v.addEventListener('loadedmetadata', function once() { v.removeEventListener('loadedmetadata', once);
-        try { v.currentTime = Math.max(0, at || 0) + 0.01; } catch (_) {} if (playing) v.play().catch(function () {}); }); }); };
+    bar.innerHTML = '<button class="btn btn--ghost btn--sm" data-ab="out" aria-pressed="true">결과</button><button class="btn btn--ghost btn--sm" data-ab="src" aria-pressed="false">원본</button><span class="mono faint" id="abNote" aria-live="polite"></span>';
+    $('result').insertBefore(bar, v); const srcs = {out: v.currentSrc || v.src, src: file(proxy)};
+    let gen = 0, pend = null, trackMode = null;     // pend = 불러오는 중인 목표 {t, playing} — 빨리 두 번 눌러도 마지막 것만
+    bar.addEventListener('click', function (e) { const b = e.target.closest('button'); if (!b || b.dataset.ab === abMode) return;
+      const t = pend ? pend.t : v.currentTime, playing = pend ? pend.playing : !v.paused, to = b.dataset.ab;
+      const at = to === 'src' ? outToSrc(t) : srcToOut(t), my = ++gen;
+      abMode = to; pend = {t: Math.max(0, at || 0), playing: playing};
+      bar.querySelectorAll('button').forEach(function (x) { x.setAttribute('aria-pressed', String(x.dataset.ab === abMode)); });
+      $('abNote').textContent = to === 'src' ? '원본 ' + tc(pend.t) : '';
+      [].forEach.call(v.textTracks || [], function (tr) {   // 자막은 결과 시간축 — 원본일 땐 끄고, 돌아오면 사람이 두었던 상태로
+        if (to === 'src') { if (trackMode == null) trackMode = tr.mode; tr.mode = 'disabled'; } else if (trackMode != null) { tr.mode = trackMode; } });
+      if (to === 'out') trackMode = null;
+      v.src = srcs[to]; v.addEventListener('loadedmetadata', function () { if (my !== gen) return; const p = pend; pend = null;
+        try { v.currentTime = p.t; } catch (_) {} if (p.playing) v.play().catch(function () {}); }, {once: true}); }); };
   const outLater = function () { if (!outQ) { outQ = true; requestAnimationFrame(drawOut); } };
   // 결과 파형이 온 작업만(옛 작업 A1 은 그대로). 피크는 가운데 시각이 든 조각으로 옮긴다
   const drawOut = function () { outQ = false; if (!outDur || !peaksOut.length) return; $('a1').classList.add('a1');
@@ -302,7 +309,8 @@ function jobPage(job) {
     else showPair(null);
     refresh(); };
   const pickGap = function (s, e) { sel = {kind: 'gap', s: s, e: e}; showPair(null); reveal($('srcScroll'), LW.srcLane, s / srcDur, (e - s) / srcDur); refresh(); };
-  const seek = function (t) { const v = document.querySelector('#result video'); if (v && isFinite(t)) { try { v.currentTime = t + 0.01; } catch (e) {} } };
+  const seek = function (t) { const v = document.querySelector('#result video'); if (!v || !isFinite(t)) return; if (abMode === 'src') { const x = outToSrc(t); if (x == null) return; t = x; }
+    try { v.currentTime = t + 0.01; } catch (e) {} };
   $('t1').addEventListener('click', function (e) { const c = e.target.closest('.tl-cap'); if (c) seek(+c.dataset.s); });
   // 원본 트랙 누르기: 남긴 구간이면 고르고, 버린 구간이면 그 틈을 고른다
   const laneT = function (e, lane) { const r = $(lane).getBoundingClientRect(); return (e.clientX - r.left) / r.width; };
