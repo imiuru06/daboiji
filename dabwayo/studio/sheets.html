@@ -43,6 +43,7 @@
   .danger-zone{ margin-top:18px; padding-top:12px; border-top:1px solid var(--line); }
   /* app.css .thumb(목록 행용 64×40)이 카드 썸네일을 납작하게 만들지 않게; 굵기는 500까지 */
   .card .thumb{ height:auto; } .card .cap .nm{ font-weight:500; }
+  .section-label{ text-transform:none; letter-spacing:0; font-weight:500; } .panel__head h2{ font-weight:500; }
 </style>
 </head>
 <body data-tab="library">
@@ -149,7 +150,7 @@ function openDetail(kind, id){
     d.innerHTML =
       '<div class="panel__head"><h2></h2><span class="count mono">'+kind+' · '+r.id+'</span></div>'+
       '<p class="muted" style="margin:0 0 14px"></p>'+
-      '<div class="section-label">base refs <span class="faint">— 이미지를 끌어다 놓아 추가</span></div>'+
+      '<div class="section-label">기준 이미지 <span class="faint">— 이미지를 끌어다 놓아 추가</span></div>'+
       '<div class="refs dropzone" id="dz">'+baseimgs+'</div>'+
       '<div class="row" style="margin:14px 0 4px">'+
         '<button class="btn" id="genBtn" onclick="genSheet(\''+kind+'\',\''+r.id+'\')">'+
@@ -157,7 +158,7 @@ function openDetail(kind, id){
         '<input class="grow" id="attachAid" placeholder="레퍼런스 에셋 id (ast_…)">'+
         '<button class="btn--ghost btn" onclick="attachRef(\''+kind+'\',\''+r.id+'\')">첨부</button>'+
       '</div>'+
-      '<div class="section-label" style="margin-top:16px">variants</div><div class="stack" id="vwrap" style="margin:8px 0"></div>'+
+      '<div class="section-label" style="margin-top:16px">변형</div><div class="stack" id="vwrap" style="margin:8px 0"></div>'+
       '<div class="row">'+
         '<input class="grow" id="vLabel" placeholder="변형 라벨 (예: grey knit / dawn)">'+
         '<input class="grow" id="vFrag" placeholder="prompt fragment (예: in a grey knit sweater)">'+
