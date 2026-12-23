@@ -130,9 +130,9 @@ function jobPage(job){
       `<span><span class="who">${h(who)}</span>${rng?` <span class="who rng">${h(rng)}</span>`:''}<br><span class="why">${h(text)}</span></span>`;
     box.appendChild(x);if(++aiN>300)box.removeChild(box.firstChild);box.scrollTop=box.scrollHeight;if(cls in tally)tally[cls]++;
     $('aiN').textContent=(tally.keep||tally.drop)?'KEEP '+tally.keep+' · DROP '+tally.drop:aiN};
-  const frame=rel=>{const v=$('viewer'),im=document.createElement('img');im.src=file(rel);im.onload=()=>{requestAnimationFrame(()=>im.classList.add('show'));
+  const frame=(rel,strip=true)=>{const v=$('viewer'),im=document.createElement('img');im.src=file(rel);im.onload=()=>{requestAnimationFrame(()=>im.classList.add('show'));
       const old=v.querySelectorAll('img');if(old.length>2)old[0].remove()};v.appendChild(im);
-    const s=document.createElement('img');s.src=file(rel);s.loading='lazy';$('strip').appendChild(s);$('strip').scrollLeft=1e9;$('frameNote').textContent=++frames};
+    if(!strip)return;const s=document.createElement('img');s.src=file(rel);s.loading='lazy';$('strip').appendChild(s);$('strip').scrollLeft=1e9;$('frameNote').textContent=++frames};
   // 파형은 이벤트가 몰려도 한 프레임에 한 번만 다시 그림(휴대폰 끊김 방지)
   const drawWave=()=>{waveQ=false;if(!srcDur||!peaks.length)return;const W=1000;let d='';
     peaks.forEach(p=>{const x=pctOf(p.t,srcDur)*W/100,w=Math.max(1,pctOf(p.dt,srcDur)*W/100),y=Math.max(1,p.v*46);d+=`M${x.toFixed(1)} ${(50-y).toFixed(1)}h${w.toFixed(1)}v${(2*y).toFixed(1)}h${(-w).toFixed(1)}z`});
@@ -148,13 +148,14 @@ function jobPage(job){
     if(!REDUCE&&srcDur&&v.animate){const lw=lane.clientWidth,dx=(pctOf(ev.src_s,srcDur)-pctOf(ev.out_at,outDur))/100*lw;
       const k=[{transform:`translateX(${dx.toFixed(1)}px)`,opacity:.35},{transform:'none',opacity:1}],o={duration:520,easing:'cubic-bezier(.16,1,.3,1)'};
       v.animate(k,o);a.animate(k,o)}
-    const g=$('ghost'+ev.i);if(g)g.remove();if(ev.thumb)frame(ev.thumb);
+    const g=$('ghost'+ev.i);if(g)g.remove();if(ev.thumb)frame(ev.thumb,false);
     $('tlNote').textContent=lane.querySelectorAll('.tl-clip').length+(plan?' / '+plan.length:'')+' clips'};
   // 재생 헤드는 transform 으로만 움직인다(레이아웃 없이 — 휴대폰에서 끊기지 않게)
-  const head=(el,lane,frac)=>{el.style.transform='translateX('+(Math.max(0,Math.min(1,frac))*$(lane).clientWidth).toFixed(1)+'px)'};
+  const LW={};const measure=()=>{LW.srcLane=$('srcLane').clientWidth;LW.v1=$('v1').clientWidth};  // 레인 폭은 재어 두고 resize 때만 다시(이벤트마다 레이아웃 강제 안 함)
+  const head=(el,lane,frac)=>{if(!LW[lane])measure();el.style.transform='translateX('+(Math.max(0,Math.min(1,frac))*LW[lane]).toFixed(1)+'px)'};
   const heads=()=>{if(srcDur){head($('srcHead'),'srcLane',srcPos/srcDur);$('srcScan').style.transform='scaleX('+Math.min(1,srcPos/srcDur)+')'}
     if(outDur)head($('outHead'),'v1',outPos/outDur)};
-  window.addEventListener('resize',heads);
+  window.addEventListener('resize',()=>{measure();heads()});
   // plan 단계: 계획된 샷을 결과 트랙에 흐린 윤곽으로 미리 놓는다(render 가 하나씩 실제 클립으로 채움)
   const ghosts=()=>{if(ghosted||!plan||!outDur)return;ghosted=true;let at=0;
     plan.forEach(x=>{const g=document.createElement('div');g.className='tl-ghost';g.id='ghost'+x.i;g.style.left=pctOf(at,outDur)+'%';
