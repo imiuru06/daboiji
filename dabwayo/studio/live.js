@@ -112,12 +112,12 @@ function jobPage(job) {
   });
   // 미니맵: 확대했을 때만 — 전체 길이 위 남긴 조각과 지금 보이는 범위. 누르거나 끌면 그 자리로
   const MINI = [['srcScroll', 'srcMini', function (k) { return [k.s, k.e, srcDur]; }], ['outScroll', 'outMini', function (k) { return [k.a, k.b, outDur]; }]];
-  let miniPend = false, miniPlanN = -1;
+  let miniPend = false;
   const miniQ = function () { if (!miniPend) { miniPend = true; requestAnimationFrame(drawMini); } };
-  const drawMini = function () { miniPend = false; const marks = plan && ghosted && plan.length !== miniPlanN; if (marks) miniPlanN = plan.length;
+  const drawMini = function () { miniPend = false;
     MINI.forEach(function (m) { const sc = $(m[0]), mm = $(m[1]), laneW = sc.scrollWidth - 40, on = z > 1.01 && laneW > sc.clientWidth - 40 + 2;
       mm.classList.toggle('hide', !on); if (!on) return;
-      if (marks) { mm.querySelectorAll('b').forEach(function (b) { b.remove(); });
+      if (plan && ghosted && +mm.dataset.n !== plan.length) { mm.dataset.n = plan.length;   // 보이는 미니맵마다 따로 — 숨은 동안은 안 그린 것으로 mm.querySelectorAll('b').forEach(function (b) { b.remove(); });
         plan.forEach(function (k) { const r = m[2](k); if (r[0] == null || !r[2]) return; const b = document.createElement('b');
           b.style.left = pctOf(r[0], r[2]) + '%'; b.style.width = Math.max(0.3, pctOf(r[1] - r[0], r[2])) + '%'; mm.insertBefore(b, mm.firstChild); }); }
       const v = mm.querySelector('i'), f0 = Math.max(0, sc.scrollLeft / laneW), fw = Math.min(1, (sc.clientWidth - 40) / laneW);
@@ -188,10 +188,10 @@ function jobPage(job) {
     $('wave').innerHTML = `<path class="wave" d="${wavePath(peaks, srcDur)}"/>`; outLater(); };
   // A1: 처리 전(원본 피크를 계획대로 결과 시간축에 옮김, 윤곽) 위에 결과 파일의 실제 파형(채움)
   // T1 자막 → 결과 재생기 자막 트랙(WebVTT, 화면에서 만듦 — 서버 파일 없음)
-  const vtt = function (t) { const z = function (n, w) { return String(n).padStart(w, '0'); };
-    return z(Math.floor(t / 3600), 2) + ':' + z(Math.floor(t / 60) % 60, 2) + ':' + z((t % 60).toFixed(3), 6); };
+  const vtt = function (t) { const p = function (n, w) { return String(n).padStart(w, '0'); }, ms = Math.max(0, Math.round(t * 1000));   // 정수 ms 로 먼저 — 59.9996 → 1:00.000
+    return p(Math.floor(ms / 3600000), 2) + ':' + p(Math.floor(ms / 60000) % 60, 2) + ':' + p(Math.floor(ms / 1000) % 60, 2) + '.' + p(ms % 1000, 3); };
   const subtitles = function () { const v = $('result').querySelector('video'); if (!v || !caps.length) return;
-    const body = 'WEBVTT\n\n' + caps.map(function (c) { return vtt(c.s) + ' --> ' + vtt(c.e) + '\n' + String(c.text).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/-->/g, '→'); }).join('\n\n') + '\n';
+    const body = 'WEBVTT\n\n' + caps.map(function (c) { return vtt(c.s) + ' --> ' + vtt(c.e) + '\n' + String(c.text).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/-->/g, '→').replace(/\s*[\r\n]+\s*/g, ' '); }).join('\n\n') + '\n';
     const tr = document.createElement('track'); tr.kind = 'subtitles'; tr.label = '자막'; tr.srclang = 'ko'; tr.default = true;
     tr.src = URL.createObjectURL(new Blob([body], {type: 'text/vtt'})); v.appendChild(tr); };
   // 샷 번호 칸: 많으면(12개 넘게) 한 줄 요약으로 접는다 — 누르면 펼침. 사람이 한 번 고르면 그대로 둔다
