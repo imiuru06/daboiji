@@ -523,7 +523,7 @@ async function chatStatus(){
   try{const s=await api('GET','/api/chat/status');
     const mcp=s.mcp_connected?('MCP '+s.mcp_tools+'개 도구'):'MCP 미연결';
     $('#chatStatus').textContent=s.available?('● '+mcp+' · '+s.provider+' '+(s.model||'')):('○ '+mcp+' · LLM 미설정');
-    $('#chatStatus').style.color=s.available?'var(--ok)':'var(--mut)';
+    $('#chatStatus').style.color=s.available?'var(--good)':'var(--fg-muted)';
     $('#chatStatus').title=s.hint||'';}catch(e){}
 }
 async function undoEdit(){

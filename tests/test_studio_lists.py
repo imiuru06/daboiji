@@ -458,3 +458,8 @@ def test_ia3b_editor_loads_tokens_not_theme():
     import re
     css = open(os.path.join(d, "editor.css"), encoding="utf-8").read()
     assert not re.search(r"(?<![&\w])#[0-9a-fA-F]{3,8}\b|rgba\(|uppercase|@keyframes|font-weight:\s*[6-9]00", css)
+    # 편집기가 쓰는 var(--x) 는 모두 tokens.css 에 있어야 한다(theme.css 를 싣지 않으므로)
+    defined = set(re.findall(r"(--[\w-]+)\s*:", open(os.path.join(d, "tokens.css"), encoding="utf-8").read()))
+    for n in ("editor.css", "studio.js", "index.html"):
+        used = set(re.findall(r"var\((--[\w-]+)", open(os.path.join(d, n), encoding="utf-8").read()))
+        assert used <= defined, (n, sorted(used - defined))
