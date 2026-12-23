@@ -181,6 +181,8 @@ input:focus,select:focus,textarea:focus,.btn:focus-visible,.card:focus-visible{ 
 .tl-clip img{ height:100%; width:auto; display:block; opacity:.8; }
 .tl-clip.audio{ background:var(--tl-audio); border-color:var(--tl-audio-edge); }
 .tl-reg{ position:absolute; top:0; height:2px; background:var(--tl-audio-edge); }
+.ab{ display:flex; align-items:center; gap:var(--space-2); margin-bottom:var(--space-2); }
+.ab button[aria-pressed="true"]{ color:var(--fg); border-color:var(--accent); }
 .tl-cap{ position:absolute; top:2px; bottom:2px; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; padding:0 3px;
   font:10px/16px var(--font); color:var(--fg); background:var(--surface-2); border-left:1px solid var(--fg-muted); cursor:pointer; }
 /* 계획 클립(plan): 흐린 윤곽으로 먼저 놓이고, render 가 지나가면 실제 클립으로 바뀐다 */

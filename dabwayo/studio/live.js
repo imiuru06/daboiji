@@ -50,7 +50,7 @@ const total = function (a) { return a.reduce(function (t, x) { return t + x[1] -
 function jobPage(job) {
   $('listView').classList.add('hide'); $('jobView').classList.remove('hide'); $('jid').textContent = job;
   const api = '/api/live/' + job, file = function (rel) { return '/live-files/' + job + '/' + String(rel).split('/').map(encodeURIComponent).join('/'); };
-  let stages = [], stage = '', done = false, logN = 0, aiN = 0, srcDur = 0, outDur = 0, peaks = [], peaksOut = [], caps = [], frames = 0, waveQ = false, outQ = false,
+  let stages = [], stage = '', done = false, logN = 0, aiN = 0, srcDur = 0, outDur = 0, peaks = [], peaksOut = [], caps = [], proxy = null, frames = 0, waveQ = false, outQ = false,
       plan = null, ghosted = false, srcPos = 0, outPos = 0, jobKind = '', clips = {}, lastCut = null, human = false;
   const pctOf = function (t, d) { return d > 0 ? Math.max(0, Math.min(100, t / d * 100)) : 0; };
   const tc = function (s) { s = Math.max(0, +s || 0); const mm = Math.floor(s / 60), ss = (s % 60); return String(mm).padStart(2, '0') + ':' + ss.toFixed(1).padStart(4, '0'); };
@@ -209,6 +209,21 @@ function jobPage(job) {
     $('secTL').classList.toggle('hide', !cut && !hasTL); $('secPreview').classList.toggle('hide', !cut && !frames); };
   const quiet = setInterval(function () { if (done) { clearInterval(quiet); return; }
     if (stage && stageT && Date.now() - evT > 3000) $('eta').textContent = stage + ' ' + Math.round((Date.now() - stageT) / 1000) + '초째'; }, 1000);
+  // 완료 뒤 원본/결과 A/B — 같은 순간끼리(계획의 조각 a↔s). 원본은 실행기가 만든 저해상 사본(proxy 이벤트)
+  const outToSrc = function (t) { const k = plan && plan.find(function (x) { return x.a != null && t >= x.a && t < x.b; }); return k ? k.s + (t - k.a) : null; };
+  const srcToOut = function (t) { if (!plan) return 0; const k = plan.find(function (x) { return x.a != null && t >= x.s && t < x.e; });
+    if (k) return k.a + (t - k.s); const nx = plan.find(function (x) { return x.a != null && x.s > t; }); return nx ? nx.a : outDur; };
+  const abSwitch = function () { const v = $('result').querySelector('video'); if (!v || !proxy || !plan) return;
+    const bar = document.createElement('div'); bar.className = 'ab'; bar.setAttribute('role', 'group'); bar.setAttribute('aria-label', '원본과 결과 비교');
+    bar.innerHTML = '<button class="btn btn--ghost btn--sm" data-ab="out" aria-pressed="true">결과</button><button class="btn btn--ghost btn--sm" data-ab="src" aria-pressed="false">원본</button><span class="mono faint" id="abNote"></span>';
+    $('result').insertBefore(bar, v); const srcs = {out: v.currentSrc || v.src, src: file(proxy)}; let now = 'out';
+    bar.addEventListener('click', function (e) { const b = e.target.closest('button'); if (!b || b.dataset.ab === now) return;
+      const t = v.currentTime, playing = !v.paused, to = b.dataset.ab, at = to === 'src' ? outToSrc(t) : srcToOut(t);
+      now = to; bar.querySelectorAll('button').forEach(function (x) { x.setAttribute('aria-pressed', String(x.dataset.ab === now)); });
+      $('abNote').textContent = to === 'src' ? (at == null ? '' : '원본 ' + tc(at)) : '';
+      [].forEach.call(v.textTracks || [], function (tr) { tr.mode = to === 'src' ? 'disabled' : 'showing'; });   // 자막은 결과 시간축
+      v.src = srcs[to]; v.addEventListener('loadedmetadata', function once() { v.removeEventListener('loadedmetadata', once);
+        try { v.currentTime = Math.max(0, at || 0) + 0.01; } catch (_) {} if (playing) v.play().catch(function () {}); }); }); };
   const outLater = function () { if (!outQ) { outQ = true; requestAnimationFrame(drawOut); } };
   // 결과 파형이 온 작업만(옛 작업 A1 은 그대로). 피크는 가운데 시각이 든 조각으로 옮긴다
   const drawOut = function () { outQ = false; if (!outDur || !peaksOut.length) return; $('a1').classList.add('a1');
@@ -364,6 +379,7 @@ function jobPage(job) {
         case 'caption': { if (!ev.text) break; caps.push(ev); const t1 = $('t1'), n = t1.querySelector('.tl-note'); if (n) n.remove();
           const c = document.createElement('div'); c.className = 'tl-cap'; c.style.left = pctOf(ev.s, outDur) + '%'; c.style.width = Math.max(0.3, pctOf(ev.e - ev.s, outDur)) + '%';
           c.textContent = ev.text; c.title = tc(ev.s) + ' ' + ev.text; c.dataset.s = ev.s; t1.appendChild(c); break; }
+        case 'proxy': if (ev.out) proxy = ev.out; break;
         case 'loudness': { const f = function (x) { return (x < 0 ? '−' : '') + Math.abs(x).toFixed(1); };
           $('loudV').textContent = '라우드니스 ' + f(ev.before_lufs) + ' → ' + f(ev.after_lufs) + ' LUFS' + (ev.target_lufs != null ? ' (목표 ' + f(ev.target_lufs) + ')' : '');
           $('loudL').classList.remove('hide'); break; }
@@ -390,7 +406,7 @@ function jobPage(job) {
         $('v1').querySelectorAll('.tl-ghost.on').forEach(function (g) { g.classList.remove('on'); }); showPair(null); $('follow').classList.add('hide'); heads();
         if (ev.type === 'done' && !ev.out) $('result').textContent = '결과 파일이 작업 폴더 밖에 있어 여기서는 재생하지 않는다';
         if (ev.type === 'done') { pct(100, 0); if (ev.out) { const u = h(file(ev.out)); $('result').innerHTML = /\.(mp4|webm)$/.test(ev.out) ?
-          `<video controls playsinline src="${u}"></video>` : /\.(wav|mp3|flac)$/.test(ev.out) ? `<audio controls src="${u}"></audio>` : `<a href="${u}">${h(ev.out)}</a>`; subtitles(); } enableEdit(); }
+          `<video controls playsinline src="${u}"></video>` : /\.(wav|mp3|flac)$/.test(ev.out) ? `<audio controls src="${u}"></audio>` : `<a href="${u}">${h(ev.out)}</a>`; subtitles(); abSwitch(); } enableEdit(); }
         D.toast((ev.type === 'done' ? '완료 — ' : '멈춤 — ') + (ev.msg || ''), ev.type === 'done' ? 'done' : 'failed'); notify((ev.type === 'done' ? '완료: ' : '멈춤: ') + (ev.msg || '')); } };
     es.addEventListener('ping', function () { lastAt = Date.now(); backoff = 1000; });
     es.onopen = function () { lastAt = Date.now(); };
