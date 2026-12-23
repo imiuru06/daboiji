@@ -23,7 +23,7 @@ from urllib.parse import parse_qs, urlparse
 from .. import capabilities as engine_capabilities
 from .. import mcp_server as M
 from ..service import OUTPUT_DIR, STORE
-from . import guide
+from . import guide, live
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
@@ -79,6 +79,26 @@ def _activity_get(h, m, body):
 @route("POST", r"/api/activity")
 def _activity_post(h, m, body):
     return 200, guide.append_activity(body), None
+
+
+# -- Live jobs (/live): 진행 이벤트 계약을 읽는 실시간 화면 — live.py ---------------
+@route("GET", r"/api/live/jobs")
+def _live_jobs(h, m, body):
+    return 200, live.list_jobs(), None
+
+
+@route("GET", r"/api/live/([0-9a-f]{6,32})")
+def _live_job(h, m, body):
+    d = live.job_dir(m.group(1))
+    if not d:
+        return 404, {"error": "unknown job"}, None
+    return 200, live.read_job(d), None
+
+
+@route("POST", r"/api/live/([0-9a-f]{6,32})/cancel")
+def _live_cancel(h, m, body):
+    status, payload = live.cancel(m.group(1))
+    return status, payload, None
 
 
 # -- Asset registry / store manifest (see STORE.md) -------------------------
@@ -530,6 +550,15 @@ class Handler(BaseHTTPRequestHandler):
         if path in ("/board", "/board.html"):
             with open(os.path.join(HERE, "board.html"), "rb") as f:
                 return self._send(200, f.read(), "text/html; charset=utf-8")
+        if path == "/live" or re.match(r"^/live/[0-9a-f]{6,32}$", path):
+            with open(os.path.join(HERE, "live.html"), "rb") as f:
+                return self._send(200, f.read(), "text/html; charset=utf-8")
+        mf = re.match(r"^/live-files/([0-9a-f]{6,32})/(.+)$", path)
+        if mf:
+            fp, ctype = live.resolve_file(mf.group(1), mf.group(2))
+            if fp:
+                return self._send_file_ranged(fp, ctype)
+            return self._send(404, {"error": "not found"})
         if path.startswith("/files/"):
             name = os.path.basename(path[len("/files/"):])
             fp = os.path.join(OUTPUT_DIR, name)
@@ -546,8 +575,71 @@ class Handler(BaseHTTPRequestHandler):
                     return self._send(200, f.read(), ctype + "; charset=utf-8")
         return self._send(404, {"error": "not found"})
 
+    def _send_file_ranged(self, fp, ctype):
+        """Range(bytes=a-b) 지원 — iOS Safari 는 영상 재생에 Range 를 요구한다."""
+        size = os.path.getsize(fp)
+        rng = re.match(r"bytes=(\d*)-(\d*)$", self.headers.get("Range") or "")
+        start, end = 0, size - 1
+        if rng and (rng.group(1) or rng.group(2)):
+            if rng.group(1):
+                start = int(rng.group(1))
+                end = min(int(rng.group(2)), size - 1) if rng.group(2) else size - 1
+            else:
+                start = max(0, size - int(rng.group(2)))
+            if start > end or start >= size:
+                self.send_response(416)
+                self.send_header("Content-Range", "bytes */%d" % size)
+                self.end_headers()
+                return
+            self.send_response(206)
+            self.send_header("Content-Range", "bytes %d-%d/%d" % (start, end, size))
+        else:
+            self.send_response(200)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Accept-Ranges", "bytes")
+        self.send_header("Content-Length", str(end - start + 1))
+        self.end_headers()
+        if self.command == "HEAD":
+            return
+        try:
+            with open(fp, "rb") as f:
+                f.seek(start)
+                left = end - start + 1
+                while left > 0:
+                    buf = f.read(min(262144, left))
+                    if not buf:
+                        break
+                    self.wfile.write(buf)
+                    left -= len(buf)
+        except (BrokenPipeError, ConnectionResetError):
+            pass
+
+    def _stream_live(self, job):
+        d = live.job_dir(job)
+        if not d:
+            return self._send(404, {"error": "unknown job"})
+        try:
+            after = int(self.headers.get("Last-Event-ID") or parse_qs(urlparse(self.path).query).get("after", ["0"])[0])
+        except ValueError:
+            after = 0
+        self.send_response(200)
+        self.send_header("Content-Type", "text/event-stream; charset=utf-8")
+        self.send_header("Cache-Control", "no-cache")
+        self.send_header("X-Accel-Buffering", "no")
+        self.end_headers()
+        try:
+            for chunk in live.sse_chunks(d, after):
+                self.wfile.write(chunk)
+                self.wfile.flush()
+        except (BrokenPipeError, ConnectionResetError):
+            pass  # 탭을 닫음 — 흐름 끝
+        self.close_connection = True
+
     def _dispatch(self):
         path = urlparse(self.path).path
+        ms = re.match(r"^/api/live/([0-9a-f]{6,32})/events$", path)
+        if ms and self.command == "GET":
+            return self._stream_live(ms.group(1))
         if not path.startswith("/api/"):
             return self._serve_static()
         body = {}
