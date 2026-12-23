@@ -153,6 +153,26 @@ def test_theme_tokens_cover_live_page():
         assert not missing, (name, missing)
 
 
+
+def test_theme_text_tokens_meet_wcag_aa():
+    """글자로 쓰는 토큰(--fg·--fg-muted·--fg-faint, 상태색 --accent·--good·--warn·--danger)은 밝음·어둠 모든 배경(--bg·--surface·--surface-2·--inset)에서 4.5:1 이상."""
+    import re
+    theme = open(os.path.join(os.path.dirname(__file__), "..", "dabwayo", "studio", "theme.css"), encoding="utf-8").read()
+
+    def lum(h):
+        c = [int(h[i:i + 2], 16) / 255 for i in (1, 3, 5)]
+        c = [x / 12.92 if x <= 0.03928 else ((x + 0.055) / 1.055) ** 2.4 for x in c]
+        return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]
+
+    blocks = [b for b in re.findall(r"\{([^{}]*)\}", theme) if "--fg-faint:" in b]
+    assert len(blocks) >= 2
+    for b in blocks:
+        tok = dict(re.findall(r"(--[\w-]+):(#[0-9a-fA-F]{6})", b))
+        for fg in [f for f in ("--fg", "--fg-muted", "--fg-faint", "--accent", "--good", "--warn", "--danger") if f in tok]:
+            for bg in ("--bg", "--surface", "--surface-2", "--inset"):
+                a, z = sorted((lum(tok[fg]), lum(tok[bg])))
+                assert (z + 0.05) / (a + 0.05) >= 4.5, (fg, tok[fg], bg, tok[bg])
+
 def _rerun_job(live_dir, job="abc123", status="done", kind="edit.autocut"):
     d = _job(live_dir, job, EVENTS, status=status)
     j = json.loads((d / "job.json").read_text())

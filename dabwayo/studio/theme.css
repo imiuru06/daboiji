@@ -6,11 +6,11 @@
   /* neutrals — cool blue bias, chosen not defaulted */
   --bg:#f6f8fc; --surface:#ffffff; --surface-2:#eef2f9; --inset:#f1f4fb;
   --line:#e2e7f0; --line-strong:#cdd5e4;
-  --fg:#0f1522; --fg-muted:#586179; --fg-faint:#8790a4;
+  --fg:#0f1522; --fg-muted:#586179; --fg-faint:#646d82;
   /* one accent */
-  --accent:#3b6ef5; --accent-fg:#ffffff; --accent-weak:#eaf0ff; --accent-ring:#3b6ef5aa;
+  --accent:#2f62e6; --accent-fg:#ffffff; --accent-weak:#eaf0ff; --accent-ring:#2f62e6aa;
   /* semantic (not the accent) */
-  --good:#1f9d6b; --warn:#b7791f; --danger:#d64258;
+  --good:#147a52; --warn:#97621a; --danger:#c23249;
   --good-weak:#e5f5ee; --warn-weak:#fbf1dd; --danger-weak:#fbe6ea;
   /* form */
   --radius-sm:8px; --radius:11px; --radius-lg:16px; --radius-pill:999px;
@@ -25,9 +25,9 @@
   :root{
     --bg:#0b0e16; --surface:#121826; --surface-2:#1a2130; --inset:#0e131f;
     --line:#232c3f; --line-strong:#333f57;
-    --fg:#eef2fa; --fg-muted:#98a2b6; --fg-faint:#6a7488;
+    --fg:#eef2fa; --fg-muted:#98a2b6; --fg-faint:#828ca0;
     --accent:#6a9bff; --accent-fg:#081226; --accent-weak:#16213c; --accent-ring:#6a9bffaa;
-    --good:#3fb984; --warn:#e0a83a; --danger:#e5556b;
+    --good:#3fb984; --warn:#e0a83a; --danger:#ec6478;
     --good-weak:#123227; --warn-weak:#2e2612; --danger-weak:#301820;
     --shadow:0 1px 2px rgba(0,0,0,.5), 0 14px 34px rgba(0,0,0,.45);
     --shadow-sm:0 1px 2px rgba(0,0,0,.5);
@@ -35,17 +35,17 @@
 }
 :root[data-theme="light"]{
   --bg:#f6f8fc; --surface:#ffffff; --surface-2:#eef2f9; --inset:#f1f4fb;
-  --line:#e2e7f0; --line-strong:#cdd5e4; --fg:#0f1522; --fg-muted:#586179; --fg-faint:#8790a4;
-  --accent:#3b6ef5; --accent-fg:#ffffff; --accent-weak:#eaf0ff;
-  --good:#1f9d6b; --warn:#b7791f; --danger:#d64258;
+  --line:#e2e7f0; --line-strong:#cdd5e4; --fg:#0f1522; --fg-muted:#586179; --fg-faint:#646d82;
+  --accent:#2f62e6; --accent-fg:#ffffff; --accent-weak:#eaf0ff;
+  --good:#147a52; --warn:#97621a; --danger:#c23249;
   --good-weak:#e5f5ee; --warn-weak:#fbf1dd; --danger-weak:#fbe6ea;
   --shadow:0 1px 2px rgba(16,22,40,.06), 0 10px 28px rgba(16,22,40,.07);
 }
 :root[data-theme="dark"]{
   --bg:#0b0e16; --surface:#121826; --surface-2:#1a2130; --inset:#0e131f;
-  --line:#232c3f; --line-strong:#333f57; --fg:#eef2fa; --fg-muted:#98a2b6; --fg-faint:#6a7488;
+  --line:#232c3f; --line-strong:#333f57; --fg:#eef2fa; --fg-muted:#98a2b6; --fg-faint:#828ca0;
   --accent:#6a9bff; --accent-fg:#081226; --accent-weak:#16213c;
-  --good:#3fb984; --warn:#e0a83a; --danger:#e5556b;
+  --good:#3fb984; --warn:#e0a83a; --danger:#ec6478;
   --good-weak:#123227; --warn-weak:#2e2612; --danger-weak:#301820;
   --shadow:0 1px 2px rgba(0,0,0,.5), 0 14px 34px rgba(0,0,0,.45);
 }
@@ -153,24 +153,6 @@ input:focus,select:focus,textarea:focus,.btn:focus-visible,.card:focus-visible{ 
   --tl-add:color-mix(in srgb, var(--good) 22%, transparent); --tl-del:color-mix(in srgb, var(--danger) 26%, transparent);
 }
 
-/* 앱 바 + 이동 탭(좁으면 아래 고정) — 활성 탭은 밑줄 하나 */
-.appbar{ position:sticky; top:0; z-index:30; display:flex; align-items:center; gap:var(--space-2);
-  height:44px; padding:0 var(--space-4); background:var(--surface); border-bottom:var(--hair); font-size:var(--t-sm); }
-.appbar .brand{ font-weight:500; } .appbar .spacer{ flex:1; }
-.appbar .live-dot{ width:6px; height:6px; border-radius:50%; background:var(--fg-faint); }
-.appbar .live-dot.on{ background:var(--st-running); }
-.tabs{ display:flex; gap:0; }
-.tabs a{ position:relative; color:var(--fg-muted); font-size:var(--t-sm); font-weight:500; padding:10px 12px; }
-.tabs a:hover{ text-decoration:none; color:var(--fg); }
-.tabs a.on{ color:var(--fg); }
-.tabs a.on::after{ content:""; position:absolute; left:12px; right:12px; bottom:0; height:2px; background:var(--accent); }
-.tabbar{ position:sticky; top:44px; z-index:29; padding:0 var(--space-2); overflow-x:auto; background:var(--surface); border-bottom:var(--hair); }
-@media (max-width:720px){
-  .tabbar{ position:fixed; top:auto; left:0; right:0; bottom:0; justify-content:space-around; padding:0 0 env(safe-area-inset-bottom);
-    border-bottom:0; border-top:var(--hair); }
-  .tabbar a.on::after{ top:0; bottom:auto; }
-  body.has-tabs{ padding-bottom:52px; }
-}
 .page{ max-width:1080px; margin:0 auto; padding:var(--space-3) var(--space-4); }
 
 /* 상태 — 글자 + 작은 네모 점(알약 아님) */
