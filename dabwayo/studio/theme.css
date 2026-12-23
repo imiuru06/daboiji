@@ -253,7 +253,7 @@ input:focus,select:focus,textarea:focus,.btn:focus-visible,.card:focus-visible{ 
 .tl-tools .z{ min-width:34px; text-align:center; font-size:var(--t-xs); color:var(--fg-muted); }
 .tl-tools #follow{ margin-left:auto; }
 .tlbox{ position:relative; --z:1; }
-.tl-scroll{ overflow-x:auto; overflow-y:hidden; overscroll-behavior-x:contain; scrollbar-width:thin; }
+.tl-scroll{ overflow-x:auto; overflow-y:hidden; overscroll-behavior-x:contain; scrollbar-width:thin; touch-action:pan-x pan-y; }   /* 핀치는 화면 확대 대신 타임라인 확대로 */
 .tl-inner{ width:calc(40px + (100% - 40px) * var(--z)); min-width:100%; }
 .tl-scroll .tl-row > b{ position:sticky; left:0; z-index:6; background:var(--tl-bg); }
 .tl-clip.bar{ background:var(--tl-clip-edge); }
