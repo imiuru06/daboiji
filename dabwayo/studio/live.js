@@ -117,7 +117,8 @@ function jobPage(job) {
   const drawMini = function () { miniPend = false;
     MINI.forEach(function (m) { const sc = $(m[0]), mm = $(m[1]), laneW = sc.scrollWidth - 40, on = z > 1.01 && laneW > sc.clientWidth - 40 + 2;
       mm.classList.toggle('hide', !on); if (!on) return;
-      if (plan && ghosted && +mm.dataset.n !== plan.length) { mm.dataset.n = plan.length;   // 보이는 미니맵마다 따로 — 숨은 동안은 안 그린 것으로 mm.querySelectorAll('b').forEach(function (b) { b.remove(); });
+      if (plan && ghosted && +mm.dataset.n !== plan.length) { mm.dataset.n = plan.length;   // 보이는 미니맵마다 따로 — 숨은 동안은 안 그린 것으로
+        mm.querySelectorAll('b').forEach(function (b) { b.remove(); });
         plan.forEach(function (k) { const r = m[2](k); if (r[0] == null || !r[2]) return; const b = document.createElement('b');
           b.style.left = pctOf(r[0], r[2]) + '%'; b.style.width = Math.max(0.3, pctOf(r[1] - r[0], r[2])) + '%'; mm.insertBefore(b, mm.firstChild); }); }
       const v = mm.querySelector('i'), f0 = Math.max(0, sc.scrollLeft / laneW), fw = Math.min(1, (sc.clientWidth - 40) / laneW);
