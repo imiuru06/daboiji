@@ -50,7 +50,7 @@ const total = function (a) { return a.reduce(function (t, x) { return t + x[1] -
 function jobPage(job) {
   $('listView').classList.add('hide'); $('jobView').classList.remove('hide'); $('jid').textContent = job;
   const api = '/api/live/' + job, file = function (rel) { return '/live-files/' + job + '/' + String(rel).split('/').map(encodeURIComponent).join('/'); };
-  let stages = [], stage = '', done = false, logN = 0, aiN = 0, srcDur = 0, outDur = 0, peaks = [], peaksOut = [], frames = 0, waveQ = false, outQ = false,
+  let stages = [], stage = '', done = false, logN = 0, aiN = 0, srcDur = 0, outDur = 0, peaks = [], peaksOut = [], caps = [], frames = 0, waveQ = false, outQ = false,
       plan = null, ghosted = false, srcPos = 0, outPos = 0, jobKind = '', clips = {}, lastCut = null, human = false;
   const pctOf = function (t, d) { return d > 0 ? Math.max(0, Math.min(100, t / d * 100)) : 0; };
   const tc = function (s) { s = Math.max(0, +s || 0); const mm = Math.floor(s / 60), ss = (s % 60); return String(mm).padStart(2, '0') + ':' + ss.toFixed(1).padStart(4, '0'); };
@@ -170,6 +170,13 @@ function jobPage(job) {
   const drawWave = function () { waveQ = false; if (!srcDur || !peaks.length) return;
     $('wave').innerHTML = `<path class="wave" d="${wavePath(peaks, srcDur)}"/>`; outLater(); };
   // A1: 처리 전(원본 피크를 계획대로 결과 시간축에 옮김, 윤곽) 위에 결과 파일의 실제 파형(채움)
+  // T1 자막 → 결과 재생기 자막 트랙(WebVTT, 화면에서 만듦 — 서버 파일 없음)
+  const vtt = function (t) { const z = function (n, w) { return String(n).padStart(w, '0'); };
+    return z(Math.floor(t / 3600), 2) + ':' + z(Math.floor(t / 60) % 60, 2) + ':' + z((t % 60).toFixed(3), 6); };
+  const subtitles = function () { const v = $('result').querySelector('video'); if (!v || !caps.length) return;
+    const body = 'WEBVTT\n\n' + caps.map(function (c) { return vtt(c.s) + ' --> ' + vtt(c.e) + '\n' + String(c.text).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/-->/g, '→'); }).join('\n\n') + '\n';
+    const tr = document.createElement('track'); tr.kind = 'subtitles'; tr.label = '자막'; tr.srclang = 'ko'; tr.default = true;
+    tr.src = URL.createObjectURL(new Blob([body], {type: 'text/vtt'})); v.appendChild(tr); };
   const outLater = function () { if (!outQ) { outQ = true; requestAnimationFrame(drawOut); } };
   // 결과 파형이 온 작업만(옛 작업 A1 은 그대로). 피크는 가운데 시각이 든 조각으로 옮긴다
   const drawOut = function () { outQ = false; if (!outDur || !peaksOut.length) return; $('a1').classList.add('a1');
@@ -249,6 +256,7 @@ function jobPage(job) {
     refresh(); };
   const pickGap = function (s, e) { sel = {kind: 'gap', s: s, e: e}; showPair(null); reveal($('srcScroll'), LW.srcLane, s / srcDur, (e - s) / srcDur); refresh(); };
   const seek = function (t) { const v = document.querySelector('#result video'); if (v && isFinite(t)) { try { v.currentTime = t + 0.01; } catch (e) {} } };
+  $('t1').addEventListener('click', function (e) { const c = e.target.closest('.tl-cap'); if (c) seek(+c.dataset.s); });
   // 원본 트랙 누르기: 남긴 구간이면 고르고, 버린 구간이면 그 틈을 고른다
   const laneT = function (e, lane) { const r = $(lane).getBoundingClientRect(); return (e.clientX - r.left) / r.width; };
   $('srcLane').addEventListener('click', function (e) { if (!segs || e.target.classList.contains('ed-grip') || Date.now() - dragEnd < 400) return;
@@ -321,6 +329,9 @@ function jobPage(job) {
         case 'waveform': { const to = ev.track === 'A1' ? peaksOut : peaks;
           (ev.peaks || []).forEach(function (v, k) { to.push({t: ev.start + k * ev.step, dt: ev.step, v: v}); });
           if (to === peaksOut) outLater(); else if (!waveQ) { waveQ = true; requestAnimationFrame(drawWave); } break; }
+        case 'caption': { if (!ev.text) break; caps.push(ev); const t1 = $('t1'), n = t1.querySelector('.tl-note'); if (n) n.remove();
+          const c = document.createElement('div'); c.className = 'tl-cap'; c.style.left = pctOf(ev.s, outDur) + '%'; c.style.width = Math.max(0.3, pctOf(ev.e - ev.s, outDur)) + '%';
+          c.textContent = ev.text; c.title = tc(ev.s) + ' ' + ev.text; c.dataset.s = ev.s; t1.appendChild(c); break; }
         case 'loudness': { const f = function (x) { return (x < 0 ? '−' : '') + Math.abs(x).toFixed(1); };
           $('loudV').textContent = '라우드니스 ' + f(ev.before_lufs) + ' → ' + f(ev.after_lufs) + ' LUFS' + (ev.target_lufs != null ? ' (목표 ' + f(ev.target_lufs) + ')' : '');
           $('loudL').classList.remove('hide'); break; }
@@ -345,7 +356,7 @@ function jobPage(job) {
       if (['done', 'error', 'cancelled', 'stale'].includes(ev.type)) { done = true; status(ev.type); drawSteps(); $('cancel').disabled = true; es.close();
         $('v1').querySelectorAll('.tl-ghost.on').forEach(function (g) { g.classList.remove('on'); }); showPair(null); $('follow').classList.add('hide'); heads();
         if (ev.type === 'done') { pct(100, 0); if (ev.out) { const u = h(file(ev.out)); $('result').innerHTML = /\.(mp4|webm)$/.test(ev.out) ?
-          `<video controls playsinline src="${u}"></video>` : /\.(wav|mp3|flac)$/.test(ev.out) ? `<audio controls src="${u}"></audio>` : `<a href="${u}">${h(ev.out)}</a>`; } enableEdit(); }
+          `<video controls playsinline src="${u}"></video>` : /\.(wav|mp3|flac)$/.test(ev.out) ? `<audio controls src="${u}"></audio>` : `<a href="${u}">${h(ev.out)}</a>`; subtitles(); } enableEdit(); }
         D.toast((ev.type === 'done' ? '완료 — ' : '멈춤 — ') + (ev.msg || ''), ev.type === 'done' ? 'done' : 'failed'); notify((ev.type === 'done' ? '완료: ' : '멈춤: ') + (ev.msg || '')); } };
     es.addEventListener('ping', function () { lastAt = Date.now(); backoff = 1000; });
     es.onopen = function () { lastAt = Date.now(); };
