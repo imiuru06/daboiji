@@ -46,7 +46,8 @@
               deliver: "전달" },
     status: { done: "끝남", error: "실패", start: "시작", cancelled: "취소", queued: "대기", running: "진행 중" }
   };
-  A.say = function (group, v) { var w = WORDS[group] || {}; v = v == null ? "" : String(v); return w[v] || w[v.replace(/^aistack\//, "")] || v; };
+  A.say = function (group, v) { var w = WORDS[group] || {}; v = v == null ? "" : String(v); var own = function (k) { return Object.prototype.hasOwnProperty.call(w, k) ? w[k] : ""; };
+    return own(v) || own(v.replace(/^aistack\//, "")) || v; };
   A.wide = function () { return window.matchMedia("(min-width:900px)").matches; };
 
   /* 주소 = 화면 상태. set 은 replaceState(필터·정렬), go 는 pushState(다른 대상으로 이동) */

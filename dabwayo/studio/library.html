@@ -129,7 +129,7 @@
         '<a class="btn btn--quiet" href="/watch/' + h(aid) + '">공유 화면</a></div>' +
         '<dl class="facts">' + fact("종류", h(A.say("kind", a.kind)) + " · " + h(A.say("role", a.role)) + ' <span class="faint mono">' + h(a.kind) + " · " + h(a.role) + "</span>") +
         fact("크기", md.width ? h(md.width) + "×" + h(md.height) : "") + fact("길이", md.duration ? h(A.dur(md.duration)) : "") +
-        fact("만든 시각", h(a.created || "")) + fact("만든 곳", src.action ? h(A.say("action", src.action)) + ' <span class="faint mono">' + h([src.action, src.provider].filter(Boolean).join(" · ")) + "</span>" : "") +
+        fact("만든 시각", h(a.created || "")) + fact("만든 곳", (src.action || src.provider) ? h(A.say("action", src.action || src.provider)) + ' <span class="faint mono">' + h([src.action, src.provider].filter(Boolean).join(" · ")) + "</span>" : "") +
         fact("원본", src.parent ? '<a href="/a/' + h(src.parent) + '">' + h(src.parent) + "</a>" : "") +
         fact("작업", src.job_id ? '<a href="/live/' + h(src.job_id) + '">작업 보기</a> <span class="faint mono">' + h(src.job_id) + "</span>" : "") +
         fact("프로젝트", (a.projects || []).map(function (p) { return '<a data-pname="' + h(p) + '" href="/p/' + h(p) + '">' + h(p) + "</a>"; }).join(" ")) +
