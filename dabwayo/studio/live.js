@@ -202,6 +202,12 @@ function jobPage(job) {
     b.setAttribute('aria-expanded', String(!fold));
     b.textContent = '샷 ' + n + '개 · 완료 ' + d + (run ? ' · 자르는 중 #' + (run.i + 1) : '') + (fold ? '  — 모두 보기' : '  — 접기'); };
   $('sbSum').onclick = function () { sbOpen = $('sbSum').getAttribute('aria-expanded') !== 'true'; sbSum(sbList); };
+  // 타임라인·미리보기는 쓰는 작업만(자동 컷, 또는 timeline·frame 이벤트가 온 작업). TTS 처럼 진행을 못 내는 엔진은 단계 경과 시간
+  let hasTL = false, evT = Date.now(), stageT = 0;
+  const layout = function () { const cut = jobKind === 'edit.autocut';
+    $('secTL').classList.toggle('hide', !cut && !hasTL); $('secPreview').classList.toggle('hide', !cut && !frames); };
+  const quiet = setInterval(function () { if (done) { clearInterval(quiet); return; }
+    if (stage && stageT && Date.now() - evT > 3000) $('eta').textContent = stage + ' ' + Math.round((Date.now() - stageT) / 1000) + '초째'; }, 1000);
   const outLater = function () { if (!outQ) { outQ = true; requestAnimationFrame(drawOut); } };
   // 결과 파형이 온 작업만(옛 작업 A1 은 그대로). 피크는 가운데 시각이 든 조각으로 옮긴다
   const drawOut = function () { outQ = false; if (!outDur || !peaksOut.length) return; $('a1').classList.add('a1');
@@ -342,12 +348,12 @@ function jobPage(job) {
     lastAt = Date.now();
     es = new EventSource(api + '/events' + (lastSeq ? '?after=' + lastSeq : ''));
     es.onmessage = function (e) { let ev; try { ev = JSON.parse(e.data); } catch (_) { return; }
-      lastAt = Date.now(); backoff = 1000; if (ev.seq) { if (ev.seq <= lastSeq) return; lastSeq = ev.seq; }
+      lastAt = Date.now(); backoff = 1000; if (ev.seq) { if (ev.seq <= lastSeq) return; lastSeq = ev.seq; } evT = Date.now(); if (/초째$/.test($('eta').textContent)) $('eta').textContent = '';
       if (ev.kind) { $('kind').textContent = ev.kind; jobKind = ev.kind; } if (ev.engine) $('engine').textContent = ev.engine + (human ? ' · 사람 수정' : '');
       switch (ev.type) {
-        case 'stage': if (stages[stages.length - 1] !== ev.stage) stages.push(ev.stage); stage = ev.stage; drawSteps(); status('running');
+        case 'stage': if (stages[stages.length - 1] !== ev.stage) { stages.push(ev.stage); stageT = Date.parse(ev.at) || Date.now(); } stage = ev.stage; drawSteps(); status('running');
           ai('tool', (ev.engine || '실행기') + ' · ' + ev.stage, ev.msg || ev.stage + ' 시작', ev.at); if (ev.stage === 'render') autoZoom(); break;
-        case 'timeline': measure();
+        case 'timeline': hasTL = true; layout(); measure();
           if (ev.duration) { srcDur = ev.duration; $('srcDurL').textContent = tc(srcDur); }
           if (ev.out_duration) { outDur = ev.out_duration; $('outDurL').textContent = tc(outDur) + (srcDur ? '  (−' + Math.round((1 - outDur / srcDur) * 100) + '%)' : ''); ghosts(); }
           rulers(); break;
@@ -373,7 +379,7 @@ function jobPage(job) {
             if (ev.decision === 'drop' && lastCut) { s = lastCut[0]; e2 = lastCut[1]; }
             else if (ev.decision === 'keep' && mm && plan && plan[+mm[1] - 1]) { s = plan[+mm[1] - 1].s; e2 = plan[+mm[1] - 1].e; } }
           ai(ev.decision || '', ev.actor || 'AI', ev.reason || ev.msg || '', ev.at, ev.step || '', s, e2, ev.edited); break; }
-        case 'frame': if (ev.frame) frame(ev.frame); break;
+        case 'frame': if (ev.frame) { frames || setTimeout(layout); frame(ev.frame); } break;
       }
       if (ev.pct != null) pct(ev.pct, ev.eta_s);
       if (ev.pos_s != null) { srcPos = ev.pos_s; heads(); $('vtc').textContent = tc(ev.pos_s); }
@@ -381,6 +387,7 @@ function jobPage(job) {
       if (['queued', 'log', 'done', 'error', 'cancelled', 'stale'].includes(ev.type)) log(ev);
       if (['done', 'error', 'cancelled', 'stale'].includes(ev.type)) { done = true; status(ev.type); drawSteps(); $('cancel').disabled = true; es.close();
         $('v1').querySelectorAll('.tl-ghost.on').forEach(function (g) { g.classList.remove('on'); }); showPair(null); $('follow').classList.add('hide'); heads();
+        if (ev.type === 'done' && !ev.out) $('result').textContent = '결과 파일이 작업 폴더 밖에 있어 여기서는 재생하지 않는다';
         if (ev.type === 'done') { pct(100, 0); if (ev.out) { const u = h(file(ev.out)); $('result').innerHTML = /\.(mp4|webm)$/.test(ev.out) ?
           `<video controls playsinline src="${u}"></video>` : /\.(wav|mp3|flac)$/.test(ev.out) ? `<audio controls src="${u}"></audio>` : `<a href="${u}">${h(ev.out)}</a>`; subtitles(); } enableEdit(); }
         D.toast((ev.type === 'done' ? '완료 — ' : '멈춤 — ') + (ev.msg || ''), ev.type === 'done' ? 'done' : 'failed'); notify((ev.type === 'done' ? '완료: ' : '멈춤: ') + (ev.msg || '')); } };
@@ -392,7 +399,7 @@ function jobPage(job) {
   const boot = function (tries) {
     fetch(api).then(function (r) { return r.ok ? r.json() : Promise.reject(r.status); }).then(function (j) {
       boot.wait = 0;
-      $('kind').textContent = j.kind || ''; jobKind = j.kind || ''; $('engine').textContent = j.engine || ''; status(j.status || 'queued');
+      $('kind').textContent = j.kind || ''; jobKind = j.kind || ''; layout(); $('engine').textContent = j.engine || ''; status(j.status || 'queued');
       human = j.requester === 'dabwayo-studio'; if (human) $('engine').textContent = (j.engine || '') + ' · 사람 수정';
       start();
     }).catch(function (code) {
