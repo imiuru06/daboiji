@@ -231,6 +231,11 @@ input:focus,select:focus,textarea:focus,.btn:focus-visible,.card:focus-visible{ 
 .ai-step.human{ border-left:2px solid var(--tl-pair); padding-left:4px; }
 
 /* 샷 상태 — 촘촘한 칸(번호), 렌더 대기열처럼 */
+.sb-sum{ display:block; width:100%; margin-top:var(--space-2); padding:6px 8px; min-height:32px; text-align:left; font:var(--t-xs) var(--mono);
+  color:var(--fg-muted); background:var(--tl-lane); border:var(--hair); border-radius:var(--r-xs); cursor:pointer; font-variant-numeric:tabular-nums; }
+.tl-mini{ position:relative; height:20px; margin:4px 0 4px 40px; background:var(--tl-lane); border-radius:var(--r-xs); touch-action:none; cursor:pointer; overflow:hidden; }
+.tl-mini b{ position:absolute; top:8px; height:4px; background:var(--tl-clip-edge); }
+.tl-mini i{ position:absolute; top:1px; bottom:1px; border:1px solid var(--fg-muted); border-radius:var(--r-xs); background:color-mix(in srgb, var(--fg) 8%, transparent); }
 .shotboard{ display:grid; grid-template-columns:repeat(auto-fill,minmax(26px,1fr)); gap:2px; margin-top:var(--space-2); }
 .shotboard span{ font:10px/18px var(--mono); text-align:center; color:var(--fg-faint); background:var(--tl-lane); border-radius:var(--r-xs);
   transition:background var(--dur) var(--ease), color var(--dur) var(--ease); }

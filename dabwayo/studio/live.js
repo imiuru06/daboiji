@@ -84,7 +84,7 @@ function jobPage(job) {
     $('zLabel').textContent = (z < 10 ? z.toFixed(1).replace(/\.0$/, '') : Math.round(z)) + '×';
     measure();
     keep.forEach(function (k) { k[0].scrollLeft = Math.max(0, k[2] * (k[0].scrollWidth - 40) + 40 - k[1]); });
-    rulers(); bars(); heads(); drawEdit(); linkQ();
+    rulers(); bars(); heads(); drawEdit(); linkQ(); miniQ();
   };
   const reveal = function (sc, laneW, frac, wfrac) {   // 처리 위치(frac~frac+wfrac)가 상자 안에 보이게
     if (z <= 1.01) return;
@@ -108,8 +108,25 @@ function jobPage(job) {
       setZoom(z0 * dist(e.touches) / d0, {el: sc, x: (e.touches[0].clientX + e.touches[1].clientX) / 2}); }, {passive: false});
     sc.addEventListener('touchend', function (e) { if (e.touches.length < 2) d0 = 0; }, {passive: true});
     sc.addEventListener('wheel', function (e) { if (!e.ctrlKey) return; e.preventDefault(); userTook(); setZoom(z * Math.exp(-e.deltaY / 200), {el: sc, x: e.clientX}); }, {passive: false});
-    sc.addEventListener('scroll', function () { linkQ(); }, {passive: true});
+    sc.addEventListener('scroll', function () { linkQ(); miniQ(); }, {passive: true});
   });
+  // 미니맵: 확대했을 때만 — 전체 길이 위 남긴 조각과 지금 보이는 범위. 누르거나 끌면 그 자리로
+  const MINI = [['srcScroll', 'srcMini', function (k) { return [k.s, k.e, srcDur]; }], ['outScroll', 'outMini', function (k) { return [k.a, k.b, outDur]; }]];
+  let miniPend = false, miniPlanN = -1;
+  const miniQ = function () { if (!miniPend) { miniPend = true; requestAnimationFrame(drawMini); } };
+  const drawMini = function () { miniPend = false; const marks = plan && ghosted && plan.length !== miniPlanN; if (marks) miniPlanN = plan.length;
+    MINI.forEach(function (m) { const sc = $(m[0]), mm = $(m[1]), laneW = sc.scrollWidth - 40, on = z > 1.01 && laneW > sc.clientWidth - 40 + 2;
+      mm.classList.toggle('hide', !on); if (!on) return;
+      if (marks) { mm.querySelectorAll('b').forEach(function (b) { b.remove(); });
+        plan.forEach(function (k) { const r = m[2](k); if (r[0] == null || !r[2]) return; const b = document.createElement('b');
+          b.style.left = pctOf(r[0], r[2]) + '%'; b.style.width = Math.max(0.3, pctOf(r[1] - r[0], r[2])) + '%'; mm.insertBefore(b, mm.firstChild); }); }
+      const v = mm.querySelector('i'), f0 = Math.max(0, sc.scrollLeft / laneW), fw = Math.min(1, (sc.clientWidth - 40) / laneW);
+      v.style.left = (f0 * 100).toFixed(2) + '%'; v.style.width = (fw * 100).toFixed(2) + '%'; }); };
+  MINI.forEach(function (m) { const mm = $(m[1]), sc = $(m[0]);
+    const go = function (e) { const r = mm.getBoundingClientRect(), f = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)), laneW = sc.scrollWidth - 40;
+      sc.scrollLeft = Math.max(0, f * laneW - (sc.clientWidth - 40) / 2); };
+    mm.addEventListener('pointerdown', function (e) { userTook(); mm.setPointerCapture(e.pointerId); go(e); });
+    mm.addEventListener('pointermove', function (e) { if (mm.hasPointerCapture(e.pointerId)) go(e); }); });
   // 좁은 조각(24px 미만)은 썸네일 대신 색 막대
   const bars = function () { if (!outDur || !LW.v1) return;
     $('v1').querySelectorAll('.tl-clip').forEach(function (c) { c.classList.toggle('bar', (+c.dataset.dur / outDur) * LW.v1 < 24); }); };
@@ -148,7 +165,7 @@ function jobPage(job) {
     if (stage === 'render' && pair && outDur) { reveal($('outScroll'), LW.v1, pair.a / outDur, (pair.b - pair.a) / outDur); reveal($('srcScroll'), LW.srcLane, pair.s / srcDur, (pair.e - pair.s) / srcDur); }
     else if (srcDur) reveal($('srcScroll'), LW.srcLane, srcPos / srcDur, 0);
   };
-  window.addEventListener('resize', function () { measure(); rulers(); bars(); heads(); drawEdit(); linkQ(); });
+  window.addEventListener('resize', function () { measure(); rulers(); bars(); heads(); drawEdit(); linkQ(); miniQ(); });
 
   const DL = {keep: 'KEEP', drop: 'DROP', tool: 'RUN'};
   const tally = {keep: 0, drop: 0};
@@ -177,6 +194,14 @@ function jobPage(job) {
     const body = 'WEBVTT\n\n' + caps.map(function (c) { return vtt(c.s) + ' --> ' + vtt(c.e) + '\n' + String(c.text).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/-->/g, '→'); }).join('\n\n') + '\n';
     const tr = document.createElement('track'); tr.kind = 'subtitles'; tr.label = '자막'; tr.srclang = 'ko'; tr.default = true;
     tr.src = URL.createObjectURL(new Blob([body], {type: 'text/vtt'})); v.appendChild(tr); };
+  // 샷 번호 칸: 많으면(12개 넘게) 한 줄 요약으로 접는다 — 누르면 펼침. 사람이 한 번 고르면 그대로 둔다
+  let sbOpen = null, sbList = [];
+  const sbSum = function (list) { sbList = list; const n = list.length, d = list.filter(function (x) { return x.status === '완료'; }).length,
+      run = list.find(function (x) { return x.status === '자르는 중'; }), b = $('sbSum'), fold = n > 12 && !(sbOpen === true);
+    b.classList.toggle('hide', n <= 12); $('shotBoard').classList.toggle('hide', fold && n > 12);
+    b.setAttribute('aria-expanded', String(!fold));
+    b.textContent = '샷 ' + n + '개 · 완료 ' + d + (run ? ' · 자르는 중 #' + (run.i + 1) : '') + (fold ? '  — 모두 보기' : '  — 접기'); };
+  $('sbSum').onclick = function () { sbOpen = $('sbSum').getAttribute('aria-expanded') !== 'true'; sbSum(sbList); };
   const outLater = function () { if (!outQ) { outQ = true; requestAnimationFrame(drawOut); } };
   // 결과 파형이 온 작업만(옛 작업 A1 은 그대로). 피크는 가운데 시각이 든 조각으로 옮긴다
   const drawOut = function () { outQ = false; if (!outDur || !peaksOut.length) return; $('a1').classList.add('a1');
@@ -207,7 +232,7 @@ function jobPage(job) {
     plan.forEach(function (x) { const g = document.createElement('div'); g.className = 'tl-ghost'; g.id = 'ghost' + x.i; g.dataset.i = x.i;
       g.style.left = pctOf(at, outDur) + '%'; g.style.width = Math.max(0.5, pctOf(x.e - x.s, outDur)) + '%'; x.a = at; x.b = at + (x.e - x.s);
       $('v1').appendChild(g); at += x.e - x.s; });
-    $('tlNote').textContent = '0 / ' + plan.length + ' clips'; outLater(); };
+    $('tlNote').textContent = '0 / ' + plan.length + ' clips'; outLater(); miniQ(); };
   // render 중: 결과 위치 → 지금 조각(계획 k) → 원본 헤드도 그 조각 안 같은 자리로
   const renderAt = function (t) { if (!plan) return;
     const k = plan.find(function (x) { return x.a != null && t >= x.a && t < x.b; }) || (t >= outDur - 0.05 ? plan[plan.length - 1] : null);
@@ -340,7 +365,8 @@ function jobPage(job) {
         case 'cut_marked': lastCut = [ev.s, ev.e]; mark('srcLane', 'tl-cut', ev.s, ev.e, ev.reason || '버림'); break;
         case 'clip_placed': place(ev); break;
         case 'shots': { const st = {'대기': '', '자르는 중': 'running', '완료': 'done'}; if (!plan) { plan = (ev.shots || []).map(function (x) { return {i: x.i, s: +x.s, e: +x.e}; }); ghosts(); }
-          $('shotBoard').innerHTML = (ev.shots || []).map(function (x) { return `<span class="${st[x.status] || ''}" title="#${h(x.i + 1)} ${h(x.status)} · 원본 ${h(tc(x.s))}–${h(tc(x.e))}">${h(x.i + 1)}</span>`; }).join(''); break; }
+          $('shotBoard').innerHTML = (ev.shots || []).map(function (x) { return `<span class="${st[x.status] || ''}" title="#${h(x.i + 1)} ${h(x.status)} · 원본 ${h(tc(x.s))}–${h(tc(x.e))}">${h(x.i + 1)}</span>`; }).join('');
+          sbSum(ev.shots || []); break; }
         case 'region': { const a = $('a1'), r = document.createElement('div'); r.className = 'tl-reg'; r.style.left = pctOf(ev.s, outDur) + '%'; r.style.width = pctOf(ev.e - ev.s, outDur) + '%'; r.title = ev.op || ''; a.appendChild(r); break; }
         case 'ai_step': { let s = ev.s, e2 = ev.e;     // 옛 기록(s·e 없음): 버림은 바로 앞 cut_marked, 남김은 「샷 N」 계획
           if (s == null && ev.actor === '컷 계획') { const mm = /샷 (\d+)/.exec(ev.step || '');
