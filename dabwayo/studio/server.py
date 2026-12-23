@@ -179,6 +179,29 @@ def _live_rerun(h, m, body):
     return status, payload, None
 
 
+@route("POST", r"/api/live/([0-9a-f]{6,32})/asset")
+def _live_asset(h, m, body):
+    """끝난 진행 작업의 결과를 자산으로(항목 1260 IA-4 ⑤). 몸통은 보지 않는다 — job.json 과 작업 폴더 안 파일만 믿는다."""
+    job = m.group(1)
+    d = live.job_dir(job)
+    if not d:
+        return 404, {"error": "unknown job"}, None
+    j = live.read_job(d)
+    if j.get("status") != "done" or not j.get("out"):
+        return 409, {"error": "결과가 있는 끝난 작업만"}, None
+    fp, ctype = live.resolve_file(job, j["out"])
+    if not fp:
+        return 404, {"error": "결과 파일이 작업 폴더 안에 없음"}, None
+    kind = (ctype or "").split("/")[0]
+    if kind not in ("video", "image", "audio"):
+        return 409, {"error": "등록할 수 없는 결과 종류"}, None
+    pid = j.get("project_id")
+    pid = pid if isinstance(pid, str) and re.fullmatch(r"[0-9a-f]{6,32}", pid) else None
+    rec = _upsert_asset(fp, kind, "edited" if str(j.get("kind", "")).startswith("edit.") else "other",
+                        {"action": j.get("kind"), "job_id": job, "project_id": pid, "provider": j.get("engine")}, pid)
+    return 200, {"ok": True, "asset": rec["id"], "href": "/a/" + rec["id"]}, None
+
+
 @route("POST", r"/api/live/([0-9a-f]{6,32})/cancel")
 def _live_cancel(h, m, body):
     status, payload = live.cancel(m.group(1))
@@ -606,21 +629,29 @@ def _render(h, m, body):
 _RENDER_REG_LOCK = threading.Lock()
 
 
-def _register_render(pid, path):
-    """같은 파일을 다시 렌더하면 같은 자산을 갱신한다(중복 자산 없음). 구간 미리보기는 등록하지 않는다.
-    서버는 스레드로 요청을 받으므로 찾기→쓰기는 잠금 안에서 한다(프로브는 밖에서, 디코드가 길다)."""
+def _upsert_asset(path, kind, role, source, pid):
+    """같은 파일은 같은 자산으로 갱신(중복 없음). 서버는 스레드로 요청을 받으므로 찾기→쓰기는 잠금 안,
+    프로브(디코드가 길다)는 잠금 밖."""
     from .. import assets
     media = assets.probe_media(path)
     with _RENDER_REG_LOCK:
         rec = assets.find_by_path(path)
         if rec is None:
-            rec = assets.register(path, kind="video", role="render", probe=False,
-                                  source={"action": "render", "project_id": pid}, projects=[pid])
+            rec = assets.register(path, kind=kind, role=role, probe=False, source=source,
+                                  projects=[pid] if pid else [])
         rec["media"] = media
-        rec.setdefault("source", {}).setdefault("project_id", pid)
-        if pid not in rec.setdefault("projects", []):
+        src = rec.setdefault("source", {})
+        for k, v in source.items():
+            if v is not None:
+                src.setdefault(k, v)
+        if pid and pid not in rec.setdefault("projects", []):
             rec["projects"].append(pid)
         return assets._write(rec)
+
+
+def _register_render(pid, path):
+    """편집기 완성 렌더 → 프로젝트에 이어진 자산. 구간 미리보기는 등록하지 않는다."""
+    return _upsert_asset(path, "video", "render", {"action": "render", "project_id": pid}, pid)
 
 
 @route("POST", r"/api/projects/([0-9a-f]+)/render_range")

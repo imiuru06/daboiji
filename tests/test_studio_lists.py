@@ -464,3 +464,30 @@ def test_ia3b_editor_loads_tokens_not_theme():
         src = open(os.path.join(d, n), encoding="utf-8").read()
         used = set(re.findall(r"var\((--[\w-]+)", src)) | set(re.findall(r"_mix\('(--[\w-]+)'", src))
         assert used <= defined, (n, sorted(used - defined))
+
+
+@pytest.mark.parametrize("job,state,want", [
+    ("e2e0a1", {"status": "done", "out": "autocut.mp4", "kind": "edit.autocut", "project_id": "3b249ec076b9", "engine": "ffmpeg"}, 200),
+    ("e2e0a2", {"status": "running", "out": None, "kind": "edit.autocut"}, 409),           # 끝나지 않음
+    ("e2e0a3", {"status": "done", "out": "../../etc/passwd", "kind": "edit.autocut"}, 404),  # 폴더 밖 경로
+    ("e2e0a4", {"status": "done", "out": "events.json", "kind": "edit.autocut"}, 404),       # 결과 파일이 없음
+    ("ffff99", None, 404),                                                                 # 없는 작업
+])
+def test_ia4_live_result_becomes_asset(tmp_path, monkeypatch, job, state, want):
+    """IA-4 ⑤: 끝난 진행 작업 결과 → source.job_id·project_id 를 단 자산, 같은 작업을 두 번 보내도 하나."""
+    import re as _re
+    from dabwayo.studio import server as S
+    from dabwayo import assets as _A
+    monkeypatch.setenv("DABWAYO_LIVE_DIR", str(tmp_path))
+    if state is not None:
+        (tmp_path / job).mkdir()
+        (tmp_path / job / "job.json").write_text(json.dumps(dict(state, job_id=job)), encoding="utf-8")
+        (tmp_path / job / "autocut.mp4").write_bytes(b"\x00" * 16)
+    m = _re.match(r"/api/live/([0-9a-f]{6,32})/asset", "/api/live/%s/asset" % job)
+    st, body, _ = S._live_asset(None, m, {"path": "/etc/passwd"})
+    assert st == want, body
+    if want == 200:
+        rec = _A.get(body["asset"])
+        assert rec["source"]["job_id"] == job and rec["source"]["project_id"] == "3b249ec076b9"
+        assert rec["projects"] == ["3b249ec076b9"] and rec["role"] == "edited" and rec["kind"] == "video"
+        assert S._live_asset(None, m, {})[1]["asset"] == body["asset"]
