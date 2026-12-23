@@ -50,7 +50,7 @@ const total = function (a) { return a.reduce(function (t, x) { return t + x[1] -
 function jobPage(job) {
   $('listView').classList.add('hide'); $('jobView').classList.remove('hide'); $('jid').textContent = job;
   const api = '/api/live/' + job, file = function (rel) { return '/live-files/' + job + '/' + String(rel).split('/').map(encodeURIComponent).join('/'); };
-  let stages = [], stage = '', done = false, logN = 0, aiN = 0, srcDur = 0, outDur = 0, peaks = [], frames = 0, waveQ = false,
+  let stages = [], stage = '', done = false, logN = 0, aiN = 0, srcDur = 0, outDur = 0, peaks = [], peaksOut = [], frames = 0, waveQ = false, outQ = false,
       plan = null, ghosted = false, srcPos = 0, outPos = 0, jobKind = '', clips = {}, lastCut = null, human = false;
   const pctOf = function (t, d) { return d > 0 ? Math.max(0, Math.min(100, t / d * 100)) : 0; };
   const tc = function (s) { s = Math.max(0, +s || 0); const mm = Math.floor(s / 60), ss = (s % 60); return String(mm).padStart(2, '0') + ':' + ss.toFixed(1).padStart(4, '0'); };
@@ -162,10 +162,20 @@ function jobPage(job) {
   const frame = function (rel, strip) { const v = $('viewer'), im = document.createElement('img'); im.src = file(rel);
     im.onload = function () { requestAnimationFrame(function () { im.classList.add('show'); }); const old = v.querySelectorAll('img'); if (old.length > 2) old[0].remove(); }; v.appendChild(im);
     if (strip === false) return; const s = document.createElement('img'); s.src = file(rel); s.loading = 'lazy'; $('strip').appendChild(s); $('strip').scrollLeft = 1e9; $('frameNote').textContent = ++frames; };
-  const drawWave = function () { waveQ = false; if (!srcDur || !peaks.length) return; const W = 1000; let d = '';
-    peaks.forEach(function (p) { const x = pctOf(p.t, srcDur) * W / 100, w = Math.max(1, pctOf(p.dt, srcDur) * W / 100), y = Math.max(1, p.v * 46);
+  // 구간 피크 → 막대 경로(가로 1000). at(p) 가 null 이면 그 피크는 그리지 않는다(버린 구간)
+  const wavePath = function (list, dur, at) { const W = 1000; let d = '';
+    list.forEach(function (p) { const t = at ? at(p) : p.t; if (t == null) return; const x = pctOf(t, dur) * W / 100, w = Math.max(1, pctOf(p.dt, dur) * W / 100), y = Math.max(1, p.v * 46);
       d += `M${x.toFixed(1)} ${(50 - y).toFixed(1)}h${w.toFixed(1)}v${(2 * y).toFixed(1)}h${(-w).toFixed(1)}z`; });
-    $('wave').innerHTML = `<path class="wave" d="${d}"/>`; };
+    return d; };
+  const drawWave = function () { waveQ = false; if (!srcDur || !peaks.length) return;
+    $('wave').innerHTML = `<path class="wave" d="${wavePath(peaks, srcDur)}"/>`; outLater(); };
+  // A1: 처리 전(원본 피크를 계획대로 결과 시간축에 옮김, 윤곽) 위에 결과 파일의 실제 파형(채움)
+  const outLater = function () { if (!outQ) { outQ = true; requestAnimationFrame(drawOut); } };
+  const drawOut = function () { outQ = false; if (!outDur) return; let html = '';
+    if (plan && ghosted && peaks.length) html += `<path class="wave-before" d="${wavePath(peaks, outDur, function (p) {
+      const x = plan.find(function (k) { return p.t >= k.s && p.t < k.e; }); return x && x.a != null ? x.a + (p.t - x.s) : null; })}"/>`;
+    if (peaksOut.length) html = `<path class="wave" d="${wavePath(peaksOut, outDur)}"/>` + html;
+    $('waveOut').innerHTML = html; };
   const mark = function (lane, cls, s, e, title) { const el = document.createElement('div'); el.className = cls; el.style.left = pctOf(s, srcDur) + '%';
     if (e != null) { el.style.width = Math.max(0.3, pctOf(e - s, srcDur)) + '%'; el.dataset.s = s; el.dataset.e = e; } if (title) el.title = title; $(lane).appendChild(el); return el; };
   // 클립이 원본 자리에서 출발해 결과 자리로 당겨 붙는다(ripple)
@@ -189,7 +199,7 @@ function jobPage(job) {
     plan.forEach(function (x) { const g = document.createElement('div'); g.className = 'tl-ghost'; g.id = 'ghost' + x.i; g.dataset.i = x.i;
       g.style.left = pctOf(at, outDur) + '%'; g.style.width = Math.max(0.5, pctOf(x.e - x.s, outDur)) + '%'; x.a = at; x.b = at + (x.e - x.s);
       $('v1').appendChild(g); at += x.e - x.s; });
-    $('tlNote').textContent = '0 / ' + plan.length + ' clips'; };
+    $('tlNote').textContent = '0 / ' + plan.length + ' clips'; outLater(); };
   // render 중: 결과 위치 → 지금 조각(계획 k) → 원본 헤드도 그 조각 안 같은 자리로
   const renderAt = function (t) { if (!plan) return;
     const k = plan.find(function (x) { return x.a != null && t >= x.a && t < x.b; }) || (t >= outDur - 0.05 ? plan[plan.length - 1] : null);
@@ -307,7 +317,12 @@ function jobPage(job) {
           if (ev.duration) { srcDur = ev.duration; $('srcDurL').textContent = tc(srcDur); }
           if (ev.out_duration) { outDur = ev.out_duration; $('outDurL').textContent = tc(outDur) + (srcDur ? '  (−' + Math.round((1 - outDur / srcDur) * 100) + '%)' : ''); ghosts(); }
           rulers(); break;
-        case 'waveform': (ev.peaks || []).forEach(function (v, k) { peaks.push({t: ev.start + k * ev.step, dt: ev.step, v: v}); }); if (!waveQ) { waveQ = true; requestAnimationFrame(drawWave); } break;
+        case 'waveform': { const to = ev.track === 'A1' ? peaksOut : peaks;
+          (ev.peaks || []).forEach(function (v, k) { to.push({t: ev.start + k * ev.step, dt: ev.step, v: v}); });
+          if (to === peaksOut) outLater(); else if (!waveQ) { waveQ = true; requestAnimationFrame(drawWave); } break; }
+        case 'loudness': { const f = function (x) { return (x < 0 ? '−' : '') + Math.abs(x).toFixed(1); };
+          $('loudV').textContent = '라우드니스 ' + f(ev.before_lufs) + ' → ' + f(ev.after_lufs) + ' LUFS' + (ev.target_lufs != null ? ' (목표 ' + f(ev.target_lufs) + ')' : '');
+          $('loudL').classList.remove('hide'); break; }
         case 'scene_cut': mark('srcLane', 'tl-scene', ev.t, null, '장면 전환 ' + tc(ev.t)); break;
         case 'silence': mark('srcLane', 'tl-sil', ev.s, ev.e, '무음 ' + tc(ev.s) + '–' + tc(ev.e)); break;
         case 'cut_marked': lastCut = [ev.s, ev.e]; mark('srcLane', 'tl-cut', ev.s, ev.e, ev.reason || '버림'); break;

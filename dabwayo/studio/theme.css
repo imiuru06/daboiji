@@ -209,6 +209,9 @@ input:focus,select:focus,textarea:focus,.btn:focus-visible,.card:focus-visible{ 
 .tl-lane.short{ height:20px; }
 .tl-lane svg{ position:absolute; inset:0; width:100%; height:100%; }
 .tl-lane .wave{ fill:var(--tl-wave); opacity:.55; }
+.tl-lane.a1{ height:32px; } .tl-lane.a1 svg{ z-index:1; pointer-events:none; }
+.tl-lane .wave-before{ fill:none; stroke:var(--fg-faint); stroke-width:1; vector-effect:non-scaling-stroke; }
+.tl-lane.a1 .tl-reg, .tl-lane.a1 .tl-clip{ opacity:.5; }
 .tl-ruler{ position:relative; height:16px; margin-left:40px; border-bottom:var(--hair); font:10px var(--mono); color:var(--fg-faint); font-variant-numeric:tabular-nums; }
 .tl-ruler span{ position:absolute; top:2px; transform:translateX(2px); white-space:nowrap; }
 .tl-ruler span::before{ content:""; position:absolute; left:-2px; top:-2px; height:16px; border-left:var(--hair); }
