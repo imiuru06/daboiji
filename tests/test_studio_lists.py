@@ -464,6 +464,12 @@ def test_ia3b_editor_loads_tokens_not_theme():
         src = open(os.path.join(d, n), encoding="utf-8").read()
         used = set(re.findall(r"var\((--[\w-]+)", src)) | set(re.findall(r"_mix\('(--[\w-]+)'", src))
         assert used <= defined, (n, sorted(used - defined))
+    # IA-5: 편집기는 이모지·기호 아이콘 없이 글자 버튼 한 벌(▶ ⏸ ↻ ✎ 🗑 🎬 🖼 ＋ ⚙ 💡 등), 토글 스위치 없음
+    glyphs = re.compile("[\U0001F300-\U0001FAFF\u2600-\u27BF\u2B00-\u2BFF\u23E9-\u23FA\u21B6\u21BB\u25B6\u25AD\uFF0B\u29C9]")
+    for n in ("index.html", "studio.js"):
+        hit = glyphs.search(open(os.path.join(d, n), encoding="utf-8").read())
+        assert not hit, (n, hit.group(0))
+    assert ".switch" not in css and 'class="switch"' not in html
 
 
 @pytest.mark.parametrize("job,state,want", [

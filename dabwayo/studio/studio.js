@@ -69,7 +69,7 @@ async function deleteProject(){
 async function loadProject(){
   stopPlay();
   SPEC=await api('GET','/api/projects/'+PID);
-  $('#store').textContent='store: '+(SPEC.name||PID);
+  document.title=(SPEC.name||PID)+' — 편집';
   const dur=SPEC.duration||10;$('#time').max=dur;$('#durlabel').textContent='· '+dur+'s · '+(SPEC.width||'?')+'×'+(SPEC.height||'?');
   $('#rawspec').value=JSON.stringify(SPEC,null,2);
   await loadClips();refreshPreview();
@@ -301,7 +301,7 @@ function showInspector(){
       <div><label>길이(s)</label><input id="e_dur" type="number" step="0.1" value="${clip.duration??0}"></div></div>
     <div class="row" style="margin-top:8px"><div><label>X</label><input id="e_x" type="number" value="${pos[0]}"></div>
       <div><label>Y</label><input id="e_y" type="number" value="${pos[1]}"></div></div>
-    ${['solid','gradient'].includes(type)?'':'<p class="hint" style="margin:8px 0 0">💡 미리보기에서 <b>◯ 핸들</b> 드래그 · 타임라인에서 <b>클립/가장자리 드래그</b>로 위치·길이 조절</p>'}
+    ${['solid','gradient'].includes(type)?'':'<p class="hint" style="margin:8px 0 0">미리보기의 손잡이를 끌어 위치를, 타임라인에서 클립이나 가장자리를 끌어 시작·길이를 바꿉니다.</p>'}
     <div class="row" style="margin-top:12px">
       <button class="btn primary" style="flex:2" onclick="applyClip()">적용</button>
       <button class="btn danger" onclick="delClip()">삭제</button></div>
@@ -362,7 +362,7 @@ async function loadAssets(){
     ASSETS={};media.forEach(a=>ASSETS[a.id]=a);
     $('#mediaSel').innerHTML = media.length
       ? media.map(a=>{const d=(a.media&&a.media.duration)?' · '+a.media.duration+'s':'';
-          return `<option value="${a.id}">${a.kind==='video'?'🎬':'🖼'} ${a.id.slice(0,12)} · ${a.role||''}${d}</option>`;}).join('')
+          return `<option value="${a.id}">${a.kind==='video'?'영상':'이미지'} · ${a.id.slice(0,12)} · ${a.role||''}${d}</option>`;}).join('')
       : '<option value="">등록된 미디어 없음 — 먼저 발행/업로드</option>';
   }catch(e){$('#mediaSel').innerHTML='<option value="">에셋을 불러올 수 없음</option>';}
 }
@@ -403,10 +403,20 @@ function onScrub(){stopPlay();const t=+$('#time').value;$('#tlabel').textContent
 function ensureStage(){
   if(!$('#frame')){$('#stage').innerHTML='<img id="frame"/><div id="ovl"></div><span class="badge" id="badge"></span>';}
 }
+// 빈 무대(항목 1260 IA-5): 클립이 없으면 검은 프레임 대신 무엇을 하면 되는지
+function isEmptySpec(){return !SPEC||!(SPEC.tracks||[]).some(t=>(t.clips||[]).length);}
+function showEmptyStage(msg,sub){
+  $('#stage').innerHTML=`<div class="empty"><div class="big">${msg||'아직 아무것도 없습니다'}</div>
+    ${sub||'라이브러리의 영상·이미지를 올리거나 글자를 넣으면 여기에 화면이 그려집니다.'}
+    <div class="acts"><button class="btn sm" onclick="setMView('tools');showTab('tools','media')">영상·이미지 고르기</button>
+    <button class="btn sm" onclick="setMView('tools');showTab('tools','text')">글자 넣기</button></div></div>`;
+}
 function refreshPreview(){
   if(!PID)return;
+  if(isEmptySpec()){showEmptyStage();return;}
   ensureStage();const t=$('#time').value;const f=$('#frame');
   f.onload=()=>{updatePlayhead();drawHandle();};
+  f.onerror=()=>showEmptyStage('이 장면을 그릴 수 없습니다','타임라인의 원본 파일이 옮겨졌거나 지워졌을 수 있습니다. 클립을 지우거나 다른 결과물로 바꿔 주세요.');
   f.src=`/api/projects/${PID}/preview?t=${t}&_=${Date.now()}`;
   $('#badge').textContent=(+t).toFixed(1)+'s · 미리보기';
   if(FILMSTRIP.sig!==stripSig())buildFilmstrip();   // refresh cache if spec changed
@@ -434,7 +444,7 @@ function drawHandle(){
   const hx=(r.left-s.left)+x/(SPEC.width||1280)*r.width;
   const hy=(r.top-s.top)+y/(SPEC.height||720)*r.height;
   const txt=(clip.element||{}).text;
-  ovl.innerHTML=`<div class="handle" id="handle" style="left:${hx}px;top:${hy}px" title="드래그해서 위치 이동">✛${txt?`<span class="lbl">${String(txt).replace(/</g,'&lt;').slice(0,12)}</span>`:''}</div>`;
+  ovl.innerHTML=`<div class="handle" id="handle" style="left:${hx}px;top:${hy}px" title="끌어서 위치 이동">${txt?`<span class="lbl">${String(txt).replace(/</g,'&lt;').slice(0,12)}</span>`:''}</div>`;
   $('#handle').onpointerdown=startDrag;
 }
 function hideHandle(){const o=$('#ovl');if(o)o.innerHTML='';}
@@ -491,7 +501,7 @@ function updatePlayhead(){
 function playToggle(){
   if(PLAYING){stopPlay();return;}
   if(!PID){toast('프로젝트를 먼저 선택하세요');return;}
-  PLAYING=true;$('#playBtn').textContent='⏸';hideHandle();ensureStage();
+  PLAYING=true;$('#playBtn').textContent='멈춤';hideHandle();ensureStage();
   const step=0.2,max=parseFloat($('#time').max)||10;
   const tick=()=>{
     if(!PLAYING)return;
@@ -504,7 +514,7 @@ function playToggle(){
   };
   tick();
 }
-function stopPlay(){PLAYING=false;const b=$('#playBtn');if(b)b.textContent='▶';drawHandle();}
+function stopPlay(){PLAYING=false;const b=$('#playBtn');if(b)b.textContent='재생';drawHandle();}
 async function doRender(){
   if(!PID){toast('프로젝트를 먼저 선택하세요');return;}
   stopPlay();
@@ -513,7 +523,7 @@ async function doRender(){
     $('#stage').innerHTML=`<video src="${r.url}?_=${Date.now()}" controls autoplay loop></video><span class="badge">렌더 결과</span>`;
     $('#renderInfo').textContent=`완료 · ${r.frames}프레임 · ${r.render_seconds}s · ${(r.bytes/1e6).toFixed(1)}MB`;
   }catch(e){$('#renderInfo').textContent='오류: '+e.message;toast('렌더 오류');}
-  $('#renderBtn').disabled=false;$('#renderBtn').textContent='▶ 렌더';
+  $('#renderBtn').disabled=false;$('#renderBtn').textContent='렌더';
 }
 function chatBubble(role,text){
   const d=document.createElement('div');d.className='bub '+(role==='user'?'u':'a');
@@ -522,7 +532,7 @@ function chatBubble(role,text){
 async function chatStatus(){
   try{const s=await api('GET','/api/chat/status');
     const mcp=s.mcp_connected?('MCP '+s.mcp_tools+'개 도구'):'MCP 미연결';
-    $('#chatStatus').textContent=s.available?('● '+mcp+' · '+s.provider+' '+(s.model||'')):('○ '+mcp+' · LLM 미설정');
+    $('#chatStatus').textContent=s.available?('연결됨 · '+s.provider+' '+(s.model||'')):('AI 모델이 설정되지 않음');
     $('#chatStatus').style.color=s.available?'var(--good)':'var(--fg-muted)';
     $('#chatStatus').title=s.hint||'';}catch(e){}
 }

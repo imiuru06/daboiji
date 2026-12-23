@@ -14,7 +14,6 @@
   header{display:flex;align-items:center;gap:14px;height:52px;padding:0 16px;
          border-bottom:1px solid var(--line);background:var(--surface)}
   .brand{display:flex;align-items:center;gap:9px;font-weight:500}
-  .brand .dot{width:9px;height:9px;border-radius:50%;background:var(--accent)}
   .brand b{color:var(--fg-muted);font-weight:400}
   .hgroup{display:flex;align-items:center;gap:8px}
   .hgroup.proj{min-width:280px}
@@ -24,21 +23,22 @@
 
   /* ---------- buttons / inputs ---------- */
   .btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;
-       background:var(--surface-2);color:var(--fg);border:1px solid var(--line-strong);border-radius:var(--radius-sm);
+       background:transparent;color:var(--fg);border:1px solid var(--line-strong);border-radius:4px;
        padding:7px 12px;font:inherit;font-weight:500;cursor:pointer;white-space:nowrap;transition:.12s}
-  .btn:hover{border-color:var(--fg-faint)}
+  .btn:hover{background:var(--surface-2)}
   .btn.sm{padding:5px 9px;font-size:12px}
   .btn.icon{padding:6px 9px}
-  .btn.primary{background:var(--accent);color:var(--accent-fg);border-color:transparent}
-  .btn.brand{background:var(--accent);color:var(--accent-fg);border-color:transparent}
+  /* 주된 동작도 채움 없이 — 강조색 글자와 테두리만(항목 1260 IA-5, /live 와 같은 체계) */
+  .btn.primary,.btn.brand{color:var(--accent);border-color:color-mix(in srgb,var(--accent) 55%,transparent)}
+  .btn.primary:hover,.btn.brand:hover{background:var(--accent-weak)}
   .btn.ghost{background:transparent}
-  .btn.danger{background:var(--danger-weak);color:var(--danger);border-color:color-mix(in srgb,var(--danger) 35%,transparent)}
+  .btn.danger{color:var(--danger);border-color:color-mix(in srgb,var(--danger) 35%,transparent)}
   .btn.block{width:100%}
   .btn:disabled{opacity:.5;cursor:not-allowed}
   label{display:block;font-size:11px;color:var(--fg-muted);margin:10px 0 4px}
   label:first-child{margin-top:0}
   input,select,textarea{width:100%;background:var(--inset);border:1px solid var(--line);color:var(--fg);
-        border-radius:var(--radius-sm);padding:7px 9px;font:inherit;outline:none;transition:.12s}
+        border-radius:4px;padding:7px 9px;font:inherit;outline:none;transition:.12s}
   input:focus,select:focus,textarea:focus{border-color:var(--accent);box-shadow:0 0 0 2px color-mix(in srgb,var(--accent) 25%,transparent)}
   textarea{resize:vertical;min-height:54px;font-family:ui-monospace,monospace;font-size:12px}
   .row{display:flex;gap:8px}.row>*{flex:1;min-width:0}
@@ -59,7 +59,7 @@
   /* ---------- tabs ---------- */
   .tabbar{display:flex;gap:2px;padding:8px 8px 0;border-bottom:1px solid var(--line);background:var(--surface)}
   .tabbtn{flex:1;background:transparent;border:0;border-bottom:2px solid transparent;color:var(--fg-muted);
-          padding:9px 4px;font:inherit;font-weight:500;font-size:12.5px;cursor:pointer;border-radius:6px 6px 0 0}
+          padding:9px 4px;font:inherit;font-weight:500;font-size:12.5px;cursor:pointer;border-radius:0}
   .tabbtn:hover{color:var(--fg);background:var(--surface-2)}
   .tabbtn.on{color:var(--accent);border-bottom-color:var(--accent)}
   .tabbody{flex:1;overflow:auto;padding:14px}
@@ -67,22 +67,24 @@
   .tabpane.on{display:block}
 
   .sec-title{font-size:12px;font-weight:500;color:var(--fg-muted);margin:0 0 10px}
-  .card{background:var(--surface-2);border:1px solid var(--line);border-radius:var(--radius);padding:13px;margin-bottom:12px}
+  /* 패널 안 카드 대신 구분선 하나(카드 속 카드 없음) */
+  .card{border-top:1px solid var(--line);padding:12px 0 14px;margin:0}
+  .card:first-of-type{border-top:0;padding-top:0}
   .card h3{margin:0 0 4px;font-size:13px}
   .hint{font-size:11.5px;color:var(--fg-faint);line-height:1.5}
 
   /* ---------- preview stage ---------- */
   .stage{flex:1;display:flex;align-items:center;justify-content:center;min-height:0;
          background:var(--inset);position:relative}
-  .stage img,.stage video{max-width:96%;max-height:96%;border-radius:8px;
+  .stage img,.stage video{max-width:96%;max-height:96%;border-radius:2px;
          box-shadow:var(--shadow);background:var(--bg)}
   .stage .empty{color:var(--fg-faint);text-align:center;padding:30px}
   .stage .empty .big{font-size:15px;color:var(--fg-muted);margin-bottom:6px}
   .badge{position:absolute;top:12px;left:12px;font-size:11px;color:var(--fg-muted);
-         background:color-mix(in srgb,var(--bg) 80%,transparent);border:1px solid var(--line);padding:3px 9px;border-radius:var(--radius-sm)}
+         background:color-mix(in srgb,var(--bg) 80%,transparent);border:1px solid var(--line);padding:3px 9px;border-radius:4px}
   #ovl{position:absolute;inset:0;pointer-events:none;z-index:4}
   .handle{position:absolute;transform:translate(-50%,-50%);min-width:28px;height:28px;padding:0 6px;
-          border-radius:16px;background:color-mix(in srgb,var(--accent) 22%,transparent);border:2px solid var(--accent);color:var(--fg);
+          border-radius:4px;background:color-mix(in srgb,var(--accent) 22%,transparent);border:2px solid var(--accent);color:var(--fg);
           display:flex;align-items:center;justify-content:center;font-size:13px;cursor:grab;
           pointer-events:auto;box-shadow:var(--shadow-sm);user-select:none}
   .handle:hover{background:color-mix(in srgb,var(--accent) 35%,transparent)}
@@ -106,8 +108,8 @@
           cursor:pointer;font-size:15px;line-height:1;padding:0 3px}
   .tl-row:hover .tl-del{opacity:.65}.tl-del:hover{opacity:1}
   .tl-lane{position:relative;height:34px;background:var(--surface);border:1px solid var(--line);
-           border-radius:7px;overflow:hidden}
-  .tl-clip{position:absolute;height:24px;border-radius:5px;display:flex;align-items:center;
+           border-radius:4px;overflow:hidden}
+  .tl-clip{position:absolute;height:24px;border-radius:3px;display:flex;align-items:center;
            padding:0 9px;font-size:11px;color:var(--fg);font-weight:500;cursor:grab;overflow:hidden;
            box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--fg) 12%,transparent)}
   .tl-clip:active{cursor:grabbing}
@@ -125,8 +127,8 @@
   .tl-ruler .tick{position:absolute;top:0;font-size:10px;color:var(--fg-faint);transform:translateX(-1px);
                   border-left:1px solid var(--line);padding-left:3px;height:14px}
   .ctxmenu{position:fixed;display:none;z-index:100;background:var(--surface-2);border:1px solid var(--line-strong);
-           border-radius:var(--radius-sm);padding:5px;min-width:150px;box-shadow:var(--shadow)}
-  .ctxitem{padding:8px 11px;border-radius:6px;font-size:13px;cursor:pointer}
+           border-radius:4px;padding:5px;min-width:150px;box-shadow:var(--shadow)}
+  .ctxitem{padding:8px 11px;border-radius:3px;font-size:13px;cursor:pointer}
   .ctxitem:hover{background:var(--accent-weak)}
   .ctxitem.dz{color:var(--danger)}
   .ctxsep{height:1px;background:var(--line);margin:4px 6px}
@@ -142,21 +144,15 @@
              padding:2px 7px;font-size:11px;margin-bottom:10px}
   .chat{display:flex;flex-direction:column;height:100%}
   .chatlog{flex:1;overflow:auto;display:flex;flex-direction:column;gap:7px;padding:2px}
-  .bub{max-width:88%;padding:8px 11px;border-radius:11px;font-size:12.5px;white-space:pre-wrap}
+  .bub{max-width:88%;padding:8px 11px;border-radius:6px;font-size:12.5px;white-space:pre-wrap}
   .bub.u{align-self:flex-end;background:var(--accent-weak);color:var(--fg)}
   .bub.a{align-self:flex-start;background:var(--inset);border:1px solid var(--line)}
   .chatin{display:flex;gap:8px;margin-top:10px}
   .empty-i{color:var(--fg-faint);font-size:12.5px;text-align:center;padding:26px 10px}
 
   /* ---------- misc ---------- */
-  .switch{position:relative;width:36px;height:20px;flex:0 0 auto}
-  .switch input{display:none}
-  .slider{position:absolute;inset:0;background:var(--line-strong);border-radius:20px;transition:.2s;cursor:pointer}
-  .slider:before{content:'';position:absolute;width:14px;height:14px;left:3px;top:3px;background:var(--surface);border-radius:50%;transition:.2s}
-  .switch input:checked+.slider{background:var(--good)}
-  .switch input:checked+.slider:before{transform:translateX(16px)}
   .toast{position:fixed;bottom:210px;left:50%;transform:translateX(-50%);background:var(--surface-2);
-         border:1px solid var(--line-strong);padding:9px 16px;border-radius:9px;opacity:0;transition:.2s;
+         border:1px solid var(--line-strong);padding:9px 16px;border-radius:4px;opacity:0;transition:.2s;
          pointer-events:none;z-index:50;box-shadow:var(--shadow)}
   .toast.show{opacity:1}
 
@@ -167,9 +163,8 @@
 .mobilenav{display:none;position:fixed;bottom:0;left:0;right:0;height:58px;z-index:60;
   background:var(--surface);border-top:1px solid var(--line-strong)}
 .mobilenav button{flex:1;background:transparent;border:0;color:var(--fg-muted);font:inherit;
-  font-weight:500;font-size:11px;cursor:pointer;display:flex;flex-direction:column;
+  font-weight:500;font-size:13px;cursor:pointer;display:flex;flex-direction:column;
   align-items:center;justify-content:center;gap:3px}
-.mobilenav button .ic{font-size:18px;line-height:1}
 .mobilenav button.on{color:var(--accent)}
 
 /* ===== responsive: tablet / phone ===== */
@@ -204,3 +199,18 @@
   .sheets-overlay iframe{flex:1;width:100%;border:0;background:var(--bg)}
 
 @media (prefers-reduced-motion: reduce){ *{ transition:none !important; } }
+
+/* ===== 항목 1260 IA-5: 머리줄 「더보기」 메뉴, 빈 무대 ===== */
+.more{position:relative}
+.more>summary{list-style:none;cursor:pointer}
+.more>summary::-webkit-details-marker{display:none}
+.more .menu{position:absolute;right:0;top:calc(100% + 4px);z-index:70;min-width:200px;background:var(--surface);
+  border:1px solid var(--line-strong);border-radius:4px;padding:4px;box-shadow:var(--shadow)}
+.more .menu button,.more .menu label{display:flex;align-items:center;gap:8px;width:100%;margin:0;padding:8px 10px;
+  background:transparent;border:0;color:var(--fg);font:inherit;font-size:13px;text-align:left;cursor:pointer;border-radius:3px}
+.more .menu button:hover,.more .menu label:hover{background:var(--surface-2)}
+.more .menu .dz{color:var(--danger)}
+.more .menu hr{border:0;border-top:1px solid var(--line);margin:4px 2px}
+.more .menu input[type=checkbox]{width:auto;margin:0}
+.stage .empty .big{color:var(--fg)}
+.stage .empty .acts{display:flex;gap:8px;justify-content:center;margin-top:12px;flex-wrap:wrap}
