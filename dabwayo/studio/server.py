@@ -580,6 +580,8 @@ class Handler(BaseHTTPRequestHandler):
         size = os.path.getsize(fp)
         rng = re.match(r"bytes=(\d*)-(\d*)$", self.headers.get("Range") or "")
         start, end = 0, size - 1
+        if rng and rng.group(1) and rng.group(2) and int(rng.group(2)) < int(rng.group(1)):
+            rng = None                            # 거꾸로 된 범위는 무시하고 통째(RFC 9110)
         if rng and (rng.group(1) or rng.group(2)):
             if rng.group(1):
                 start = int(rng.group(1))

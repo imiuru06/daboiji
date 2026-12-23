@@ -43,7 +43,7 @@ def _get(url, headers=None, method="GET"):
 
 
 EVENTS = [{"seq": 1, "type": "queued"}, {"seq": 2, "type": "timeline", "duration": 10},
-          {"seq": 3, "type": "clip_placed", "i": 0, "at": 0, "dur": 2, "msg": "한글 메시지"},
+          {"seq": 3, "type": "clip_placed", "i": 0, "out_at": 0, "dur": 2, "msg": "한글 메시지"},
           {"seq": 4, "type": "done", "out": "out.mp4"}]
 
 
@@ -71,6 +71,28 @@ def test_sse_streams_until_done_and_resumes(studio):
     assert [int(x[4:]) for x in again.splitlines() if x.startswith("id: ")] == [3, 4]
 
 
+def test_sse_follows_appends_and_waits_for_half_line(studio):
+    """쓰는 쪽이 줄을 반쯤 쓴 순간에도 깨진 이벤트를 내보내지 않고, 줄이 끝나면 이어서 보낸다."""
+    base, live_dir = studio
+    d = _job(live_dir, "abc456", EVENTS[:2])
+    got = {}
+
+    def reader():
+        got["text"] = _get(base + "/api/live/abc456/events")[2].decode()
+    t = threading.Thread(target=reader)
+    t.start()
+    time.sleep(0.3)
+    line = json.dumps({"seq": 3, "type": "log", "msg": "반쯤"}, ensure_ascii=False).encode()
+    with open(d / "events.jsonl", "ab") as f:
+        f.write(line[:-4])
+        f.flush()
+        time.sleep(0.3)
+        f.write(line[-4:] + b"\n" + json.dumps({"seq": 4, "type": "done"}).encode() + b"\n")
+    t.join(10)
+    ids = [int(x[4:]) for x in got["text"].splitlines() if x.startswith("id: ")]
+    assert ids == [1, 2, 3, 4] and "반쯤" in got["text"]
+
+
 def test_sse_closes_stale_job(studio, monkeypatch):
     base, live_dir = studio
     d = _job(live_dir, "dead99", EVENTS[:2])
@@ -93,6 +115,9 @@ def test_files_range_and_path_guard(studio):
                 "/live-files/abc123/frames/sub/x.jpg", "/api/live/../x"):
         assert _get(base + bad)[0] == 404, bad
     assert _get(base + "/live-files/abc123/out.mp4", {"Range": "bytes=5000-"})[0] == 416
+    assert _get(base + "/live-files/abc123/out.mp4", {"Range": "bytes=5-3"})[0] == 200      # 거꾸로 된 범위는 무시
+    st, h, body = _get(base + "/live-files/abc123/out.mp4", {"Range": "bytes=-4"})
+    assert st == 206 and body == bytes(range(252, 256))
 
 
 def test_cancel(studio):

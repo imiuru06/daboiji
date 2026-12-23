@@ -57,6 +57,8 @@
             <div class="tl-row"><b>T1</b><div class="tl-lane short" id="t1"><span class="faint" style="font-size:11px;padding:3px 8px;display:block">자막 트랙</span></div></div>
             <div class="tl-axis" id="outAxis"></div>
           </div>
+          <div class="section-label">샷 상태</div>
+          <div class="shotboard" id="shotBoard"></div>
         </div>
         <div class="panel result"><div class="panel__head"><h2>결과</h2></div><div id="result" class="muted">끝나면 여기서 바로 재생됩니다.</div></div>
       </div>
@@ -115,7 +117,7 @@ function jobPage(job){
     $('wave').innerHTML=`<path class="wave" d="${d}"/>`};
   const mark=(lane,cls,s,e,title)=>{const el=document.createElement('div');el.className=cls;el.style.left=pctOf(s,srcDur)+'%';
     if(e!=null)el.style.width=Math.max(.3,pctOf(e-s,srcDur))+'%';if(title)el.title=title;$(lane).appendChild(el)};
-  const place=ev=>{const v=document.createElement('div');v.className='tl-clip';v.id='clip'+ev.i;v.style.left=pctOf(ev.at,outDur)+'%';v.style.width=Math.max(.5,pctOf(ev.dur,outDur))+'%';
+  const place=ev=>{const v=document.createElement('div');v.className='tl-clip';v.id='clip'+ev.i;v.style.left=pctOf(ev.out_at,outDur)+'%';v.style.width=Math.max(.5,pctOf(ev.dur,outDur))+'%';
     v.innerHTML=ev.thumb?`<img src="${h(file(ev.thumb))}" alt="">`:'';v.title=`#${ev.i+1} 원본 ${ev.src_s}–${ev.src_e}s`;$('v1').appendChild(v);
     const a=document.createElement('div');a.className='tl-clip audio';a.style.left=v.style.left;a.style.width=v.style.width;$('a1').appendChild(a);
     $('tlNote').textContent=$('v1').querySelectorAll('.tl-clip').length+'클립'};
@@ -133,6 +135,8 @@ function jobPage(job){
       case 'silence': mark('srcLane','tl-sil',ev.s,ev.e,'무음 '+ev.s+'–'+ev.e+'s');break;
       case 'cut_marked': mark('srcLane','tl-cut',ev.s,ev.e,ev.reason||'잘라냄');break;
       case 'clip_placed': place(ev);break;
+      case 'shots': {const st={'대기':'queued','자르는 중':'running','완료':'done'};
+        $('shotBoard').innerHTML=(ev.shots||[]).map(x=>`<span class="st st--${st[x.status]||'queued'}" title="원본 ${h(x.s)}–${h(x.e)}s">#${h(x.i+1)} ${h(x.status)}</span>`).join('');break}
       case 'region': {const a=$('a1'),r=document.createElement('div');r.className='tl-reg';r.style.left=pctOf(ev.s,outDur)+'%';r.style.width=pctOf(ev.e-ev.s,outDur)+'%';r.title=ev.op||'';a.appendChild(r);break}
       case 'ai_step': ai(ev.decision||'',(ev.actor||'AI')+' · '+(ev.step||''),ev.reason||ev.msg||'');break;
       case 'frame': if(ev.frame)frame(ev.frame);break;

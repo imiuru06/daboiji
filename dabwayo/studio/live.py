@@ -65,11 +65,18 @@ def list_jobs(limit=40):
         d = os.path.join(root, n)
         if os.path.islink(d) or not os.path.isdir(d):
             continue
+        try:
+            mt = os.path.getmtime(d)
+        except OSError:          # 목록 사이에 폴더가 사라짐
+            continue
+        jobs.append((mt, d))
+    jobs.sort(key=lambda x: x[0], reverse=True)
+    out = []
+    for mt, d in jobs[:limit]:   # job.json 은 보여줄 것만 읽는다
         j = read_job(d)
         if j:
-            jobs.append((os.path.getmtime(d), j))
-    jobs.sort(key=lambda x: x[0], reverse=True)
-    return {"enabled": True, "jobs": [j for _, j in jobs[:limit]]}
+            out.append(j)
+    return {"enabled": True, "jobs": out}
 
 
 def resolve_file(job, rel):
