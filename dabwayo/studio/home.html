@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"/>
+<title>다봐요 — 홈</title>
+<link rel="stylesheet" href="/theme.css"/>
+<link rel="stylesheet" href="/app.css"/>
+</head>
+<body data-tab="home">
+<main class="wrap">
+  <div class="sect"><h2>진행 중</h2><a class="more" href="/live">작업 전체</a></div>
+  <ul class="rows" id="jobs"><li class="empty">불러오는 중</li></ul>
+
+  <div class="sect"><h2>이어서 하기</h2><a class="more" href="/projects">프로젝트 전체</a></div>
+  <ul class="rows" id="projects"><li class="empty">불러오는 중</li></ul>
+
+  <div class="sect"><h2>최근 결과</h2><a class="more" id="lib-more" href="/gallery">라이브러리</a></div>
+  <div class="grid3" id="results"></div>
+
+  <div class="actions">
+    <button class="btn" type="button" id="new">새 프로젝트</button>
+  </div>
+</main>
+<script src="/shell.js"></script>
+<script>
+(function () {
+  var A = APP, h = A.h;
+  A.mount({ title: "" });
+  var libHref = document.querySelector('.app-tabs a:last-child'); if (libHref) document.getElementById("lib-more").href = libHref.getAttribute("href");
+
+  function jobRow(j) {
+    var s = j.status || "queued", p = Math.max(0, Math.min(100, +j.pct || 0));
+    var label = { running: "진행", queued: "대기", done: "완료", failed: "실패", error: "실패", cancelled: "취소" }[s] || s;
+    return '<li><a class="row-a" href="/live/' + h(j.job_id) + '"><span class="t"><b>' + h(j.kind || "작업") +
+      (j.engine ? ' <span class="faint">· ' + h(j.engine) + "</span>" : "") + '</b><small><span class="stt stt--' + h(s) + '">' + h(label) +
+      "</span> · " + h(j.stage || "") + (s === "running" ? " · " + Math.round(p) + "%" : " · " + h(A.when(j.updated_at))) + "</small>" +
+      (s === "running" ? '<div class="bar1"><i style="transform:scaleX(' + (p / 100) + ')"></i></div>' : "") +
+      '</span><span class="go">›</span></a></li>';
+  }
+  var timer = null;
+  function loadJobs() {
+    A.api("/api/live/jobs").then(function (d) {
+      var all = d.jobs || [], act = all.filter(function (j) { return j.status === "running" || j.status === "queued"; });
+      var show = act.length ? act.slice(0, 3) : all.slice(0, 1);
+      document.getElementById("jobs").innerHTML = show.length ? show.map(jobRow).join("") +
+        (act.length ? "" : '<li class="empty">지금 도는 작업은 없습니다 — 위는 마지막 작업</li>') : '<li class="empty">작업 기록이 없습니다</li>';
+      clearTimeout(timer); timer = setTimeout(loadJobs, act.length ? 3000 : 20000);   /* 진행 중일 때만 자주 */
+    }).catch(function () { document.getElementById("jobs").innerHTML = '<li class="empty">작업 목록을 못 읽음</li>'; });
+  }
+  function projRow(p) {
+    var r = p.resolution || [];
+    return '<li><a class="row-a" href="/p/' + h(p.id) + '"><span class="thumb">' + (p.thumb ? '<img loading="lazy" alt="" src="' + h(p.thumb) + '">' : "") +
+      '</span><span class="t"><b>' + h(p.name) + '</b><small>' + h(r.join("×")) + " · " + h(A.when(p.updated)) + ' 수정</small></span><span class="go">›</span></a></li>';
+  }
+  A.api("/api/projects?limit=3&sort=-updated").then(function (d) {
+    document.getElementById("projects").innerHTML = d.items.length ? d.items.map(projRow).join("") : '<li class="empty">프로젝트가 없습니다</li>';
+  });
+  function tile(a) {
+    var media = !a.file ? "" : a.kind === "video" ? '<video muted playsinline preload="metadata" src="' + h(a.file) + '#t=0.5"></video>'
+      : a.kind === "image" ? '<img loading="lazy" alt="" src="' + h(a.file) + '">' : "";
+    return '<a class="tile" href="' + h(a.file || "#") + '">' + media + "<small>" + h(a.kind || "") + "</small></a>";
+  }
+  A.api("/api/assets?limit=6&sort=-created").then(function (d) {
+    document.getElementById("results").innerHTML = d.items.length ? d.items.map(tile).join("") : '<p class="empty">아직 결과가 없습니다</p>';
+  });
+  loadJobs();
+  document.getElementById("new").onclick = function () {
+    var b = this; b.disabled = true;
+    A.api("/api/projects", { method: "POST", body: { name: "새 프로젝트 " + A.when(new Date().toISOString()), width: 1080, height: 1920, fps: 30 } })
+      .then(function (r) { location.href = "/p/" + r.project_id + "/edit"; })
+      .catch(function (e) { b.disabled = false; A.toast(e.message, "failed"); });
+  };
+})();
+</script>
+</body>
+</html>

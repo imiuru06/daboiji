@@ -207,7 +207,7 @@ def test_assets_filters_and_index_cache(studio):
         st, d = _j(base + "/api/assets?limit=50&" + q)
         assert st == 200 and d["total"] == n, (q, d)
     st, d = _j(base + "/api/assets?limit=5")
-    assert d["items"][0]["file"].startswith("/files/") and d["next_cursor"]
+    assert d["items"][0]["file"] == "/api/assets/%s/file" % d["items"][0]["id"] and d["next_cursor"]
     # 바뀐 파일만 다시 읽는다 — 내용을 바꾸면(크기·mtime 변화) 새 값이 나간다
     p = os.path.join(adir, "ast_0000.json")
     rec = json.load(open(p)); rec["role"] = "edited-role"
@@ -291,3 +291,72 @@ def test_corrupt_created_keeps_asset_listed(studio, created):
         f.write(json.dumps({"id": "ast_00aa", "kind": "image", "role": "r", "created": created}))
     st, d = _j(base + "/api/assets?limit=10&sort=-created")
     assert st == 200 and d["total"] == 1 and d["items"][0]["created"] is None
+
+
+# ---- IA-2: 입구·주소(항목 1260) ------------------------------------------------
+def _noredirect(url):
+    class NoRedir(urllib.request.HTTPRedirectHandler):
+        def redirect_request(self, *a, **k):
+            return None
+    op = urllib.request.build_opener(NoRedir)
+    try:
+        with op.open(url, timeout=10) as r:
+            return r.status, dict(r.headers)
+    except urllib.error.HTTPError as e:
+        return e.code, dict(e.headers)
+
+
+@pytest.mark.parametrize("path,marker", [
+    ("/", b'data-tab="home"'),
+    ("/projects", b'data-tab="projects"'),
+    ("/p/abc000/", b'data-tab="projects"'),
+    ("/p/abc000/edit", b"/studio.js"),
+])
+def test_ia2_pages(studio, path, marker):
+    base, store, _ = studio
+    _projects(store, 1)
+    path = path.replace("abc000", "%012x" % 0xabc000)
+    st, h, body = _req(base + path)
+    assert st == 200 and marker in body and h["Content-Type"].startswith("text/html")
+    if path != "/p/%012x/edit" % 0xabc000:
+        assert b"/shell.js" in body and b"/app.css" in body
+
+
+@pytest.mark.parametrize("n,path,to", [
+    (3, "/index.html", "/p/%012x/edit" % (0xabc000 + 2)),   # 옛 편집기 입구 = 가장 최근 수정 프로젝트
+    (0, "/index.html", "/projects"),
+    (3, "/p/ffffffffffff/edit", "/projects"),                 # 없는 프로젝트의 편집기
+])
+def test_ia2_redirects(studio, n, path, to):
+    base, store, _ = studio
+    _projects(store, n)
+    st, h = _noredirect(base + path)
+    assert st == 302 and h["Location"] == to
+
+
+def test_ia2_project_list_has_thumb(studio):
+    base, store, out = studio
+    _projects(store, 2)
+    (out / ("_preview_%012x.png" % 0xabc000)).write_bytes(b"\x89PNG")
+    d = _j(base + "/api/projects?limit=10&sort=name")[1]
+    assert d["items"][0]["thumb"] == "/files/_preview_%012x.png" % 0xabc000 and d["items"][1]["thumb"] is None
+
+
+@pytest.mark.parametrize("name", ["app.css", "shell.js", "home.html", "projects.html"])
+def test_ia2_files_follow_tokens_and_unslop(name):
+    import re
+    src = open(os.path.join(os.path.dirname(__file__), "..", "dabwayo", "studio", name), encoding="utf-8").read()
+    assert not re.search(r"(?<![&\w])#[0-9a-fA-F]{3,8}\b", src), "색은 theme.css 토큰만"
+    assert not re.search(r"font-weight\s*:\s*[6-9]00", src) and "uppercase" not in src
+    assert not re.search(r"animation\s*:", src), "IA 화면은 반복·장식 움직임 없음"
+
+
+@pytest.mark.parametrize("rng,code,n", [(None, 200, 1000), ("bytes=10-19", 206, 10)])
+def test_asset_file_by_id_ranged(studio, tmp_path, rng, code, n):
+    base, _, _ = studio
+    from dabwayo import assets
+    f = tmp_path / "elsewhere.mp4"           # output 폴더 밖 — 옛 /files/ 로는 404 이던 자리
+    f.write_bytes(b"v" * 1000)
+    rec = assets.register(str(f), kind="video", role="raw", probe=False)
+    st, h, body = _req(base + "/api/assets/%s/file" % rec["id"], headers={"Range": rng} if rng else {})
+    assert st == code and len(body) == n and h["Content-Type"] == "video/mp4"

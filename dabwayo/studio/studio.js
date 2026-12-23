@@ -19,10 +19,18 @@ async function api(method,path,body){
   const ct=r.headers.get('Content-Type')||'';return ct.includes('json')?r.json():r;
 }
 
+// 항목 1260 IA-2: 편집기 주소 = /p/<pid>/edit — 새로고침·공유·뒤로가기가 같은 프로젝트를 연다
+const pidFromPath=()=>{const m=location.pathname.match(/^\/p\/([0-9a-f]+)\/edit/);return m?m[1]:null;};
+function setPath(pid,push){const u='/p/'+pid+'/edit';if(location.pathname!==u)history[push?'pushState':'replaceState']({},'',u);
+  const b=document.getElementById('backProj');if(b)b.href='/p/'+pid;}
+window.addEventListener('popstate',async()=>{const p=pidFromPath();if(p&&p!==PID){PID=p;$('#proj').value=p;setPath(p,false);await loadProject();}});
 async function boot(){
   CAPS=await api('GET','/api/capabilities');
   $('#fx').innerHTML=(CAPS.effects||[]).map(e=>`<option>${e}</option>`).join('');
-  await refreshProjects();
+  PID=pidFromPath();
+  if(!PID){location.replace('/projects');return;}
+  setPath(PID,false);
+  await refreshProjects();await loadProject();
   await loadAssets();
   chatStatus();
   window.addEventListener('resize',()=>{updatePlayhead();drawHandle();});
@@ -33,35 +41,30 @@ async function refreshProjects(){
   $('#proj').innerHTML=projects.length
     ? projects.map(p=>`<option value="${p.id}">${p.name} · ${(p.resolution||[]).join('×')}</option>`).join('')
     : '<option value="">프로젝트 없음</option>';
-  if(projects.length){PID=$('#proj').value=projects[projects.length-1].id;await loadProject();}
-  else{PID=null;}
+  if(PID)$('#proj').value=PID;     // 고른 프로젝트는 주소가 정한다(옛: id 사전순 마지막)
 }
-$('#proj').onchange=async e=>{if(e.target.value){PID=e.target.value;await loadProject();}};
+$('#proj').onchange=async e=>{if(e.target.value){PID=e.target.value;setPath(PID,true);await loadProject();}};
 async function createProject(){
   const r=await api('POST','/api/projects',{width:1280,height:720,fps:24,name:'studio-'+Date.now()%10000});
-  await refreshProjects();PID=r.project_id;$('#proj').value=PID;await loadProject();toast('프로젝트 생성됨');
+  PID=r.project_id;setPath(PID,true);await refreshProjects();await loadProject();toast('프로젝트 생성됨');
 }
 async function renameProject(){
   if(!PID){toast('프로젝트를 먼저 선택하세요');return;}
   const name=prompt('새 프로젝트 이름:',(SPEC&&SPEC.name)||'');
   if(name==null||!name.trim())return;
   await api('POST','/api/projects/'+PID+'/rename',{name:name.trim()});
-  await refreshProjects();$('#proj').value=PID;await loadProject();toast('이름 변경됨');
+  await refreshProjects();await loadProject();toast('이름 변경됨');
 }
 async function duplicateProject(){
   if(!PID){toast('프로젝트를 먼저 선택하세요');return;}
   const r=await api('POST','/api/projects/'+PID+'/duplicate',{});
-  await refreshProjects();PID=r.project_id;$('#proj').value=PID;await loadProject();toast('복제됨');
+  PID=r.project_id;setPath(PID,true);await refreshProjects();await loadProject();toast('복제됨');
 }
 async function deleteProject(){
   if(!PID){toast('프로젝트를 먼저 선택하세요');return;}
   if(!confirm('이 프로젝트를 삭제할까요?\n'+((SPEC&&SPEC.name)||PID)))return;
   await api('DELETE','/api/projects/'+PID);PID=null;
-  await refreshProjects();
-  if(!PID){SPEC=null;SEL=null;
-    $('#stage').innerHTML='<div class="empty"><div class="big">프로젝트가 없습니다</div>+ 새 프로젝트로 시작하세요.</div>';
-    $('#timelineTracks').innerHTML='';$('#durlabel').textContent='';updatePlayhead();}
-  toast('삭제됨');
+  location.replace('/projects');
 }
 async function loadProject(){
   stopPlay();
@@ -75,7 +78,7 @@ async function softRefresh(){
   try{const s=await api('GET','/api/projects/'+PID);
     if(JSON.stringify(s)!==JSON.stringify(SPEC)){SPEC=s;$('#rawspec').value=JSON.stringify(s,null,2);
       await loadClips();refreshPreview();toast('에이전트 변경 반영됨');}}
-  catch(e){PID=null;await refreshProjects();}
+  catch(e){if(/not found|Unknown/i.test(e.message)){PID=null;location.replace('/projects');}}
 }
 async function loadClips(){
   const {tracks}=await api('GET','/api/projects/'+PID+'/clips');

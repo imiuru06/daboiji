@@ -84,7 +84,8 @@ def _asset_summary(aid, a, st):
             "parent": (a.get("source") or {}).get("parent"),
             "provider": (a.get("source") or {}).get("provider"),
             "projects": a.get("projects", []),
-            "file": ("/files/" + os.path.basename(a["path"])) if a.get("path") else None,
+            # 바이트는 어디 있든 id 로(옛 /files/ 는 output 폴더만이라 참조 이미지가 404)
+            "file": ("/api/assets/%s/file" % a.get("id", aid)) if a.get("path") else None,
             **listing.stamps(st, a.get("created"))}
 
 
@@ -98,6 +99,19 @@ def _sb_summary(sid, r, st):
     return {"id": r.get("id", sid), "name": r.get("name"), "scenes": len(r.get("scenes", [])),
             "shots": sum(len(sc.get("shots", [])) for sc in r.get("scenes", [])),
             **listing.stamps(st)}
+
+
+def _latest_project():
+    items = listing.summaries(STORE.root, _project_summary, skip=lambda fn: fn.startswith("_"))
+    return max(items, key=lambda it: (it["_u"], it["id"]))["id"] if items else None
+
+
+def _with_thumbs(items):
+    """목록 썸네일 = 편집기·상세가 만든 첫 장면 미리보기(output/_preview_<pid>.png)가 있으면 그것."""
+    for it in items:
+        name = "_preview_%s.png" % it["id"]
+        it["thumb"] = "/files/" + name if os.path.isfile(os.path.join(OUTPUT_DIR, name)) else None
+    return items
 
 
 def _match_project(it, f):
@@ -362,12 +376,9 @@ def _asset_file(h, m, body):
     fp = localize_asset(m.group(1))
     if not os.path.isfile(fp):
         return 404, {"error": "no bytes"}, None
-    ext = os.path.splitext(fp)[1].lower()
-    ctype = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg",
-             ".webp": "image/webp", ".mp4": "video/mp4",
-             ".mp3": "audio/mpeg", ".wav": "audio/wav"}.get(ext, "application/octet-stream")
-    with open(fp, "rb") as f:
-        return 200, f.read(), ctype
+    # Range·HEAD(iOS 영상) — 핸들러가 직접 보내고 None 을 돌려준다
+    h._send_file_ranged(fp, _FILE_TYPES.get(os.path.splitext(fp)[1].lower(), "application/octet-stream"))
+    return None
 
 
 @route("POST", r"/api/upload")
@@ -414,7 +425,9 @@ def _list(h, m, body):
     if listing.wants_page(qs):
         p = listing.parse(qs, ("aspect",))
         items = listing.summaries(STORE.root, _project_summary, skip=lambda fn: fn.startswith("_"))
-        return 200, listing.page(items, p, _match_project), None
+        out = listing.page(items, p, _match_project)
+        _with_thumbs(out["items"])
+        return 200, out, None
     out = []
     for pid in STORE.ids():
         if pid.startswith("_"):
@@ -613,14 +626,37 @@ class Handler(BaseHTTPRequestHandler):
         if self.command != "HEAD":
             self.wfile.write(data)
 
+    def _page(self, name):
+        with open(os.path.join(HERE, name), "rb") as f:
+            return self._send(200, f.read(), "text/html; charset=utf-8")
+
+    def _redirect(self, to, status=301):
+        q = urlparse(self.path).query
+        if q and "?" not in to:
+            to += "?" + q                              # 옛 주소의 질의(?project= 등)는 그대로 넘긴다
+        self.send_response(status)
+        self.send_header("Location", to)
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+
     def do_OPTIONS(self):
         self._send(204, b"")
 
     def _serve_static(self):
         path = urlparse(self.path).path
-        if path in ("/", "/index.html"):
-            with open(os.path.join(HERE, "index.html"), "rb") as f:
-                return self._send(200, f.read(), "text/html; charset=utf-8")
+        # 항목 1260 IA-2: 입구 = 홈, 편집기는 프로젝트 안(/p/<pid>/edit)
+        if path == "/":
+            return self._page("home.html")
+        if path in ("/index.html", "/edit"):      # 옛 편집기 입구 — 가장 최근 프로젝트의 편집기로
+            pid = _latest_project()
+            return self._redirect("/p/%s/edit" % pid if pid else "/projects", 302)
+        if path == "/projects" or re.match(r"^/p/[0-9a-f]+/?$", path):
+            return self._page("projects.html")
+        mp = re.match(r"^/p/([0-9a-f]+)/edit/?$", path)
+        if mp:
+            if mp.group(1) not in STORE:
+                return self._redirect("/projects", 302)
+            return self._page("index.html")
         if path in ("/dashboard", "/dashboard.html"):
             with open(os.path.join(HERE, "dashboard.html"), "rb") as f:
                 return self._send(200, f.read(), "text/html; charset=utf-8")
@@ -747,7 +783,10 @@ class Handler(BaseHTTPRequestHandler):
             mt = rx.match(path)
             if mt:
                 try:
-                    status, payload, ctype = fn(self, mt, body)
+                    res = fn(self, mt, body)
+                    if res is None:                 # 핸들러가 이미 보냄(파일 Range)
+                        return None
+                    status, payload, ctype = res
                     return self._send(status, payload, ctype)
                 except (KeyError, FileNotFoundError) as e:
                     return self._send(404, {"error": f"not found: {e}"})

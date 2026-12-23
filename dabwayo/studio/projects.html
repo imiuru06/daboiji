@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"/>
+<title>다봐요 — 프로젝트</title>
+<link rel="stylesheet" href="/theme.css"/>
+<link rel="stylesheet" href="/app.css"/>
+</head>
+<body data-tab="projects">
+<!-- 한 페이지가 /projects(목록)와 /p/<pid>(상세)를 같이 맡는다. 900px 이상이면 두 칸, 미만이면 주소에 따라 한 칸. -->
+<div class="split" id="split" data-mode="list">
+  <section class="pane-list"><div class="pane-pad">
+    <input class="search" id="q" type="search" placeholder="이름 검색" autocomplete="off" aria-label="프로젝트 이름 검색"/>
+    <div class="chips" role="group" aria-label="정렬과 비율">
+      <button type="button" data-sort="-updated">최근 수정</button><button type="button" data-sort="name">이름</button>
+      <span class="sep"></span>
+      <button type="button" data-aspect="">전체</button><button type="button" data-aspect="9:16">세로</button>
+      <button type="button" data-aspect="16:9">가로</button><button type="button" data-aspect="1:1">정사각</button>
+    </div>
+    <ul class="rows" id="list"></ul>
+  </div></section>
+  <section class="pane-detail" id="detail" aria-live="polite"><div class="pane-pad empty">왼쪽에서 프로젝트를 고르세요</div></section>
+</div>
+<script src="/shell.js"></script>
+<script>
+(function () {
+  var A = APP, h = A.h, Q = A.Q;
+  var m0 = location.pathname.match(/^\/p\/([0-9a-f]+)/);
+  A.mount({ title: "프로젝트", back: backHref() });
+  document.querySelector(".app-bar__back").addEventListener("click", function (e) {
+    if (history.state && history.state.inapp) { e.preventDefault(); history.back(); } });
+  var split = document.getElementById("split"), list = document.getElementById("list"), q = document.getElementById("q");
+  var pager = null, cur = null;
+
+  function backHref() { return "/projects" + (sessionStorage.getItem("dbw-projects-q") || ""); }
+  function listQs() { var u = new URLSearchParams(); ["q", "sort", "aspect"].forEach(function (k) { var v = Q.get(k); if (v) u.set(k, v); });
+    var s = u.toString(); return s ? "?" + s : ""; }
+
+  /* ---- 목록 ---- */
+  function paintChips() {
+    var s = Q.get("sort", "-updated"), a = Q.get("aspect", "");
+    document.querySelectorAll("[data-sort]").forEach(function (b) { b.setAttribute("aria-pressed", String(b.dataset.sort === s)); });
+    document.querySelectorAll("[data-aspect]").forEach(function (b) { b.setAttribute("aria-pressed", String(b.dataset.aspect === a)); });
+  }
+  function row(p) {
+    var r = p.resolution || [];
+    return '<li><a class="row-a" data-pid="' + h(p.id) + '" href="/p/' + h(p.id) + '"' + (p.id === cur ? ' aria-current="true"' : "") + '>' +
+      '<span class="thumb">' + (p.thumb ? '<img loading="lazy" alt="" src="' + h(p.thumb) + '">' : "") + '</span>' +
+      '<span class="t"><b>' + h(p.name) + '</b><small>' + h(r.join("×")) + (p.fps ? " · " + h(p.fps) + "fps" : "") + " · " + h(A.when(p.updated)) + '</small></span>' +
+      '<span class="go">›</span></a></li>';
+  }
+  function startList() {
+    paintChips();
+    sessionStorage.setItem("dbw-projects-q", listQs());
+    var url = function () { var u = new URLSearchParams({ sort: Q.get("sort", "-updated") });
+      if (Q.get("q")) u.set("q", Q.get("q")); if (Q.get("aspect")) u.set("aspect", Q.get("aspect"));
+      return "/api/projects?" + u.toString(); };
+    if (pager) pager.reset();
+    else pager = A.pager({ el: list, url: url, row: row, limit: 30,
+      empty: '<li class="empty">맞는 프로젝트가 없습니다</li>' });
+  }
+  q.value = Q.get("q", "");
+  var qt = null;
+  q.addEventListener("input", function () { clearTimeout(qt); qt = setTimeout(function () { Q.set({ q: q.value.trim() }); startList(); }, 250); });
+  document.querySelectorAll("[data-sort]").forEach(function (b) { b.onclick = function () { Q.set({ sort: b.dataset.sort === "-updated" ? "" : b.dataset.sort }); startList(); }; });
+  document.querySelectorAll("[data-aspect]").forEach(function (b) { b.onclick = function () { Q.set({ aspect: b.dataset.aspect }); startList(); }; });
+  list.addEventListener("click", function (e) {
+    var a = e.target.closest("a[data-pid]"); if (!a || e.metaKey || e.ctrlKey) return;
+    e.preventDefault(); A.go("/p/" + a.dataset.pid + listQs());
+  });
+
+  /* ---- 상세 ---- */
+  var TABS = [["overview", "개요"], ["board", "스토리보드"], ["jobs", "작업"], ["results", "결과"]];
+  function facts(s) {
+    var tracks = s.tracks || [], clips = tracks.reduce(function (n, t) { return n + (t.clips || []).length; }, 0);
+    return '<dl class="facts"><dt>크기</dt><dd>' + h(s.width) + "×" + h(s.height) + '</dd><dt>fps</dt><dd>' + h(s.fps) +
+      '</dd><dt>길이</dt><dd>' + h(s.duration != null ? A.dur(s.duration) : "—") + '</dd><dt>트랙</dt><dd>' + tracks.length +
+      " · 클립 " + clips + '</dd><dt>id</dt><dd class="mono">' + h(s.id || cur) + "</dd></dl>";
+  }
+  function tabBody(tab, s) {
+    var box = document.getElementById("tabbody");
+    if (tab === "overview") { box.innerHTML = facts(s); return; }
+    if (tab === "board") {
+      box.innerHTML = '<p class="empty">불러오는 중</p>';
+      A.api("/api/projects/" + cur + "/storyboard").then(function (d) {
+        var shots = d.shots || [];
+        box.innerHTML = shots.length ? '<ul class="rows">' + shots.map(function (x, i) {
+          return '<li><div class="row-a"><span class="t"><b>' + h(x.caption || "샷 " + (i + 1)) + '</b><small>' +
+            h([x.duration != null ? A.dur(x.duration) : "", x.has_media ? "미디어 있음" : "미디어 없음", x.prompt || ""].filter(Boolean).join(" · ")) + "</small></span></div></li>"; }).join("") + "</ul>"
+          : '<p class="empty">이 프로젝트에 붙은 스토리보드 샷이 없습니다</p>';
+      }).catch(function (e) { box.innerHTML = '<p class="err">' + h(e.message) + "</p>"; });
+      return;
+    }
+    if (tab === "jobs") {
+      box.innerHTML = '<p class="empty">불러오는 중</p>';
+      A.api("/api/live/jobs").then(function (d) {
+        var js = (d.jobs || []).filter(function (j) { return j.project_id === cur; });
+        box.innerHTML = js.length ? '<ul class="rows">' + js.map(function (j) {
+          return '<li><a class="row-a" href="/live/' + h(j.job_id) + '"><span class="t"><b>' + h(j.kind) + '</b><small><span class="stt stt--' + h(j.status) + '">' +
+            h(j.status) + "</span> · " + h(A.when(j.updated_at)) + '</small></span><span class="go">›</span></a></li>'; }).join("") + "</ul>"
+          : '<p class="empty">이 프로젝트에서 시작한 작업이 없습니다</p>';
+      });
+      return;
+    }
+    if (tab === "results") {
+      box.innerHTML = '<div class="grid3" id="res"></div>';
+      A.pager({ el: document.getElementById("res"), url: function () { return "/api/assets?sort=-updated&project=" + cur; }, limit: 30,
+        empty: '<p class="empty">이 프로젝트에 연결된 결과가 없습니다</p>',
+        row: function (a) { var md = !a.file ? "" : a.kind === "video" ? '<video muted playsinline preload="metadata" src="' + h(a.file) + '#t=0.5"></video>'
+          : a.kind === "image" ? '<img loading="lazy" alt="" src="' + h(a.file) + '">' : "";
+          return '<a class="tile" href="' + h(a.file || "#") + '">' + md + "<small>" + h(a.kind) + "</small></a>"; } });
+    }
+  }
+  function showDetail(pid) {
+    cur = pid;
+    document.querySelectorAll("#list a[data-pid]").forEach(function (a) {
+      if (a.dataset.pid === pid) a.setAttribute("aria-current", "true"); else a.removeAttribute("aria-current"); });
+    split.dataset.mode = "detail";
+    var box = document.getElementById("detail");
+    box.innerHTML = '<div class="pane-pad"><p class="empty">불러오는 중</p></div>';
+    A.api("/api/projects/" + pid).then(function (s) {
+      if (cur !== pid) return;
+      var tab = Q.get("tab", "overview");
+      A.title(s.name || pid);
+      box.innerHTML = '<div class="pane-pad">' +
+        '<div class="crumb"><a href="' + h(backHref()) + '">프로젝트</a> › ' + h(s.name || pid) + "</div>" +
+        '<div class="hero" id="hero"><img alt="첫 장면" src="/api/projects/' + h(pid) + '/preview?t=0" onerror="this.remove()"></div>' +
+        '<div class="actions"><a class="btn" href="/p/' + h(pid) + '/edit">편집</a>' +
+        '<button class="btn btn--quiet" type="button" id="rename">이름 바꾸기</button>' +
+        '<button class="btn btn--quiet" type="button" id="dup">복제</button></div>' +
+        '<nav class="seg" aria-label="프로젝트 칸">' + TABS.map(function (t) {
+          return '<a href="?tab=' + t[0] + '" data-t="' + t[0] + '"' + (t[0] === tab ? ' aria-current="true"' : "") + ">" + t[1] + "</a>"; }).join("") + "</nav>" +
+        '<div id="tabbody"></div></div>';
+      box.querySelectorAll(".seg a").forEach(function (a) { a.onclick = function (e) { e.preventDefault();
+        Q.set({ tab: a.dataset.t === "overview" ? "" : a.dataset.t });
+        box.querySelectorAll(".seg a").forEach(function (x) { x.setAttribute("aria-current", String(x === a)); });
+        tabBody(a.dataset.t, s); }; });
+      document.getElementById("rename").onclick = function () {
+        var n = prompt("새 이름", s.name || ""); if (n == null || !n.trim()) return;
+        A.api("/api/projects/" + pid + "/rename", { method: "POST", body: { name: n.trim() } })
+          .then(function () { A.toast("이름을 바꿨습니다", "done"); showDetail(pid); if (pager) pager.reset(); })
+          .catch(function (e) { A.toast(e.message, "failed"); });
+      };
+      document.getElementById("dup").onclick = function () {
+        A.api("/api/projects/" + pid + "/duplicate", { method: "POST", body: {} })
+          .then(function (r) { A.toast("복제했습니다", "done"); if (pager) pager.reset(); A.go("/p/" + r.project_id); })
+          .catch(function (e) { A.toast(e.message, "failed"); });
+      };
+      tabBody(tab, s);
+    }).catch(function (e) {
+      box.innerHTML = '<div class="pane-pad"><p class="err">프로젝트를 열 수 없습니다 — ' + h(e.message) + '</p><a href="/projects">목록으로</a></div>';
+    });
+  }
+
+  function route() {
+    var m = location.pathname.match(/^\/p\/([0-9a-f]+)\/?$/);
+    if (m) { showDetail(m[1]); }
+    else { cur = null; split.dataset.mode = "list"; A.title("프로젝트");
+      document.getElementById("detail").innerHTML = '<div class="pane-pad empty">왼쪽에서 프로젝트를 고르세요</div>'; }
+    var back = document.querySelector(".app-bar__back");
+    if (back) back.style.display = m && !A.wide() ? "" : "none";
+  }
+  window.addEventListener("popstate", route);
+  /* 휴대폰 상세에서는 목록을 안 그린다(화면 하나) — 넓어지거나 목록으로 돌아올 때 그린다 */
+  if (!m0 || A.wide()) startList();
+  else window.addEventListener("popstate", function once() { if (!pager) startList(); });
+  route();
+})();
+</script>
+</body>
+</html>
