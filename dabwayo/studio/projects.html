@@ -168,7 +168,9 @@
   /* 휴대폰 상세에서는 목록을 안 그린다(화면 하나) — 목록이 보이게 될 때(뒤로·화면이 넓어짐) 처음 그린다 */
   function ensureList() { if (!pager && (split.dataset.mode === "list" || A.wide())) startList(); }
   window.addEventListener("popstate", function () { route(); ensureList(); });
-  window.matchMedia("(min-width:900px)").addEventListener("change", function () { route(); ensureList(); });
+  var mq = window.matchMedia("(min-width:900px)"), onWide = function () {   /* 넓이만 바뀜 — 다시 불러오지 않고 뒤로 단추·목록만 */
+    var back = document.querySelector(".app-bar__back"); if (back) back.style.display = cur && !A.wide() ? "" : "none"; ensureList(); };
+  if (mq.addEventListener) mq.addEventListener("change", onWide); else if (mq.addListener) mq.addListener(onWide);
   route();
   ensureList();
 })();
