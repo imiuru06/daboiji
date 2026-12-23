@@ -239,7 +239,7 @@ function jobPage(job) {
   const seek = function (t) { const v = document.querySelector('#result video'); if (v && isFinite(t)) { try { v.currentTime = t + 0.01; } catch (e) {} } };
   // 원본 트랙 누르기: 남긴 구간이면 고르고, 버린 구간이면 그 틈을 고른다
   const laneT = function (e, lane) { const r = $(lane).getBoundingClientRect(); return (e.clientX - r.left) / r.width; };
-  $('srcLane').addEventListener('click', function (e) { if (!segs || e.target.classList.contains('ed-grip')) return;
+  $('srcLane').addEventListener('click', function (e) { if (!segs || e.target.classList.contains('ed-grip') || Date.now() - dragEnd < 400) return;
     const t = laneT(e, 'srcLane') * srcDur, k = segAt(t);
     if (k >= 0) return pickSeg(k);
     let s = 0, en = srcDur; segs.forEach(function (x) { if (x[1] <= t) s = Math.max(s, x[1]); if (x[0] >= t) en = Math.min(en, x[0]); });
@@ -258,7 +258,7 @@ function jobPage(job) {
     else { segs = norm(segs.concat([[sel.s, sel.e]])); pickSeg(segAt((sel.s + sel.e) / 2)); } };
   $('undoAll').onclick = function () { segs = orig.map(function (x) { return x.slice(); }); sel = null; showPair(null); refresh(); };
   // 경계 끌기: 손잡이를 잡고 좌우로(0.05초 단위, 옆 구간·원본 끝을 못 넘음)
-  let drag = null;
+  let drag = null, dragEnd = 0;
   const bounds = function (k, g) { const x = segs[k];   // 끌 수 있는 범위: 옆 구간·원본 끝을 못 넘고 최소 0.2초
     return g ? [x[0] + 0.2, k < segs.length - 1 ? segs[k + 1][0] - 0.05 : srcDur] : [k > 0 ? segs[k - 1][1] + 0.05 : 0, x[1] - 0.2]; };
   $('srcEdit').addEventListener('pointerdown', function (e) { const g = e.target.closest('.ed-grip'); if (!g || !sel || sel.kind !== 'seg') return;
@@ -268,7 +268,7 @@ function jobPage(job) {
     if (!x) return endDrag(); const b = bounds(drag.k, drag.g); if (b[0] > b[1]) return;
     x[drag.g] = Math.max(b[0], Math.min(b[1], Math.round(laneT(e, 'srcLane') * srcDur / 0.05) * 0.05)); $('vtc').textContent = tc(x[drag.g]);
     if (!drag.q) { drag.q = true; requestAnimationFrame(function () { if (drag) { drag.q = false; drawEdit(); } }); } });
-  const endDrag = function (e) { if (!drag || (e && e.pointerId != null && e.pointerId !== drag.id)) return; drag = null; refresh();
+  const endDrag = function (e) { if (!drag || (e && e.pointerId != null && e.pointerId !== drag.id)) return; drag = null; dragEnd = Date.now(); refresh();
     if (sel && segs[sel.k]) showPair({s: segs[sel.k][0], e: segs[sel.k][1]}); };
   document.addEventListener('pointerup', endDrag); document.addEventListener('pointercancel', endDrag);
   $('srcEdit').addEventListener('lostpointercapture', endDrag);
