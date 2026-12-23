@@ -1,0 +1,140 @@
+"""계약 shim — 다봐요 MCP 의 옛 원격 provider 주소를 AIStack 기능 계약(speech.tts·gen.video)으로 잇는다(항목 1260 S3).
+
+옛 서비스 두 개(dabwayo-provider :18770 SDXL 하드코딩, dabwayo-tts-provider :18772 edge_tts)를 대신한다.
+다봐요 MCP 런처의 DABWAYO_TTS_URL·DABWAYO_VIDEOGEN_URL 을 http://127.0.0.1:18781/contract 로 두면:
+  POST /contract/v1/audio/speech  OpenAI 호환 {input, voice?, response_format?(wav·mp3·flac), instructions?, speed?}
+                                  → 소리 바이트. model 은 받지만 쓰지 않는다(엔진·모델은 AIStack 설정 값).
+  POST /contract/synthesize       옛 RemoteTTSProvider 계약 {text, voice} → wav 바이트. voice 는 옛 edge 목소리 이름이라 넘기지 않는다.
+  POST /contract/generate         옛 RemoteHTTPProvider 계약 {prompt, mode, image_b64?, width, height, seed, num_frames, fps} → mp4 바이트(gen.video).
+  GET  /contract/health           {"ok": true, ...}
+실행은 런처가 준 계약 실행기 명령(DABWAYO_LIVE_RERUN_CMD — 다시 만들기와 같은 명령)에 종류·값·새 작업 id 만 넘긴다.
+결과 파일은 그 작업의 /live 폴더 안(result.*)이라 화면에서 진행·미리보기가 보이고 자산으로도 남는다 — 지울 임시 파일이 없다.
+i2v 첫 그림만 DABWAYO_OUTPUT/contract_inputs/<작업 id>.png 에 남긴다(지우지 않음).
+경계: 로컬 호출만 받는다 — 앞단 프록시(tailscale serve)를 거친 요청(X-Forwarded-For·Tailscale-* 머리)은 403.
+"""
+from __future__ import annotations
+
+import base64
+import json
+import os
+import secrets
+import subprocess
+import threading
+
+from . import live
+
+MAX_RUNNING = 2
+TIMEOUT = {"speech.tts": 600, "gen.video": 2400}
+AUDIO_CT = {"wav": "audio/wav", "mp3": "audio/mpeg", "flac": "audio/flac"}
+_lock = threading.Lock()
+_running = 0
+
+
+def local_only(h):
+    """앞단 프록시를 거친 요청이면 사유, 아니면 None."""
+    hdrs = {k.lower() for k in h.headers.keys()} if h is not None else set()
+    if "x-forwarded-for" in hdrs or any(k.startswith("tailscale-") for k in hdrs):
+        return "계약 shim 은 이 맥 안에서만 부른다"
+    return None
+
+
+def _num(body, key, lo, hi):
+    v = body.get(key)
+    if v is None or v == "":
+        return None
+    if isinstance(v, bool) or not isinstance(v, (int, float)) or not lo <= v <= hi:
+        raise ValueError("%s 는 %s~%s 숫자" % (key, lo, hi))
+    return v
+
+
+def _run(kind, args, out_name):
+    """계약 실행기를 돌려 (status, payload, ctype, job_id). 결과는 작업 폴더의 out_name."""
+    global _running
+    cmd, root = live.rerun_cmd(), live.live_root()
+    if not cmd or not root:
+        return 501, {"error": "계약 실행기 꺼짐(DABWAYO_LIVE_RERUN_CMD·DABWAYO_LIVE_DIR 필요)"}, None, None
+    with _lock:
+        if _running >= MAX_RUNNING:
+            return 429, {"error": "계약 작업이 이미 %d개 도는 중" % MAX_RUNNING}, None, None
+        _running += 1
+    job = args.pop("_job", None) or secrets.token_hex(6)
+    out = os.path.join(root, job, out_name)
+    argv = cmd + [kind] + [x for k, v in args.items() if v is not None for x in ("--" + k, str(v))] + \
+        ["--out", out, "--job-id", job, "--requester", "dabwayo-mcp"]
+    try:
+        p = subprocess.run(argv, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=TIMEOUT[kind])
+    except subprocess.TimeoutExpired:
+        return 504, {"error": "계약 실행 시간 초과", "job_id": job}, None, job
+    except OSError as e:
+        return 502, {"error": "계약 실행기 못 띄움: %s" % e}, None, job
+    finally:
+        with _lock:
+            _running -= 1
+    try:
+        res = json.loads((p.stdout or "").strip().splitlines()[-1])
+    except (ValueError, IndexError):
+        res = {"ok": False, "error": (p.stdout or p.stderr or "")[-300:]}
+    if not res.get("ok"):
+        return 502, {"error": res.get("error") or "모든 엔진 실패", "attempts": res.get("attempts"), "job_id": job}, None, job
+    rel = os.path.basename(res.get("out") or out)
+    fp, ctype = live.resolve_file(job, rel)
+    if not fp:
+        return 502, {"error": "결과가 작업 폴더에 없음", "job_id": job}, None, job
+    with open(fp, "rb") as f:
+        return 200, f.read(), ctype, job
+
+
+def speech(body, legacy=False):
+    """OpenAI 호환(또는 옛 /synthesize) → speech.tts."""
+    text = (body.get("text") if legacy else body.get("input")) or ""
+    if not isinstance(text, str) or not text.strip():
+        return 400, {"error": "input(합성할 글)이 비어 있음"}, None, None
+    fmt = "wav" if legacy else str(body.get("response_format") or "wav").lower()
+    if fmt not in AUDIO_CT:
+        return 400, {"error": "response_format 은 wav·mp3·flac"}, None, None
+    args = {"input": text.strip()[:5000]}
+    if not legacy:
+        for k in ("voice", "instructions"):
+            v = body.get(k)
+            if v is not None and not isinstance(v, str):
+                return 400, {"error": "%s 는 글" % k}, None, None
+            args[k] = (v or None) and v[:500]
+        try:
+            args["speed"] = _num(body, "speed", 0.25, 4.0)
+        except ValueError as e:
+            return 400, {"error": str(e)}, None, None
+    return _run("speech.tts", args, "speech." + fmt)
+
+
+def generate(body):
+    """옛 /generate 계약 → gen.video(첫 그림이 있으면 i2v)."""
+    prompt = body.get("prompt") or ""
+    if not isinstance(prompt, str) or not prompt.strip():
+        return 400, {"error": "prompt 가 비어 있음"}, None, None
+    try:
+        args = {"input": prompt.strip()[:4000],
+                "width": _num(body, "width", 64, 4096), "height": _num(body, "height", 64, 4096),
+                "seed": _num(body, "seed", 0, 2 ** 63 - 1), "frames": _num(body, "num_frames", 9, 1000),
+                "fps": _num(body, "fps", 1, 60)}
+    except ValueError as e:
+        return 400, {"error": str(e)}, None, None
+    for k in ("width", "height", "seed", "frames", "fps"):
+        if args[k] is not None:
+            args[k] = int(round(args[k]))
+    job = secrets.token_hex(6)
+    if body.get("image_b64"):
+        try:
+            data = base64.b64decode(body["image_b64"], validate=True)
+        except (ValueError, TypeError):
+            return 400, {"error": "image_b64 가 base64 가 아님"}, None, None
+        ext = ".png" if data[:8] == b"\x89PNG\r\n\x1a\n" else ".jpg" if data[:3] == b"\xff\xd8\xff" else None
+        if not ext:
+            return 400, {"error": "image_b64 는 png·jpg"}, None, None
+        d = os.path.join(os.environ.get("DABWAYO_OUTPUT") or os.path.join(live.live_root() or ".", ".."), "contract_inputs")
+        os.makedirs(d, exist_ok=True)
+        img = os.path.join(d, job + ext)
+        with open(img, "wb") as f:
+            f.write(data)
+        args["image"] = img
+    args["_job"] = job
+    return _run("gen.video", args, "result.mp4")

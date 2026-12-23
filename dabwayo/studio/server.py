@@ -24,7 +24,7 @@ from urllib.parse import parse_qs, urlparse
 from .. import capabilities as engine_capabilities
 from .. import mcp_server as M
 from ..service import OUTPUT_DIR, STORE
-from . import guide, listing, live
+from . import contract_shim, guide, listing, live
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
@@ -177,6 +177,38 @@ def _live_rerun_status(h, m, body):
 def _live_rerun(h, m, body):
     status, payload = live.rerun(m.group(1), body)
     return status, payload, None
+
+
+def _contract(h, fn, *a):
+    why = contract_shim.local_only(h)
+    if why:
+        return 403, {"error": why}, None
+    status, payload, ctype, _job = fn(*a)
+    return status, payload, ctype
+
+
+@route("GET", r"/contract/health")
+def _contract_health(h, m, body):
+    why = contract_shim.local_only(h)
+    if why:
+        return 403, {"error": why}, None
+    return 200, {"ok": bool(live.rerun_cmd() and live.live_root()), "backend": "aistack-media-contract",
+                 "kinds": ["speech.tts", "gen.video"]}, None
+
+
+@route("POST", r"/contract/v1/audio/speech")
+def _contract_speech(h, m, body):
+    return _contract(h, contract_shim.speech, body)
+
+
+@route("POST", r"/contract/synthesize")
+def _contract_synthesize(h, m, body):
+    return _contract(h, contract_shim.speech, body, True)
+
+
+@route("POST", r"/contract/generate")
+def _contract_generate(h, m, body):
+    return _contract(h, contract_shim.generate, body)
 
 
 @route("POST", r"/api/live/([0-9a-f]{6,32})/asset")
@@ -838,7 +870,7 @@ class Handler(BaseHTTPRequestHandler):
         ms = re.match(r"^/api/live/([0-9a-f]{6,32})/events$", path)
         if ms and self.command == "GET":
             return self._stream_live(ms.group(1))
-        if not path.startswith("/api/"):
+        if not path.startswith(("/api/", "/contract/")):
             return self._serve_static()
         body = {}
         length = int(self.headers.get("Content-Length", 0) or 0)

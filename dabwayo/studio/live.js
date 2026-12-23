@@ -9,8 +9,8 @@ const D = window.DBW, h = D.h, $ = function (i) { return document.getElementById
 D.mountShell('실시간');
 const ST = {queued:'대기', running:'진행 중', done:'완료', error:'실패', failed:'실패', cancelled:'취소됨', stale:'멈춤(갱신 없음)'};
 // 사람이 읽는 이름(원 이름은 title 로 남김). 모르는 값은 그대로 보인다.
-const KIND = {'edit.autocut': '자동 컷 편집', 'speech.tts': '음성 합성', 'caption.asr': '자막 만들기'};
-const STG = {engine: '엔진 실행', probe: '원본 읽기', waveform: '파형', analyze: '분석', plan: '컷 계획', render: '렌더', report: '정리', caption: '자막', transcribe: '받아 적기'};
+const KIND = {'edit.autocut': '자동 컷 편집', 'speech.tts': '음성 합성', 'caption.asr': '자막 만들기', 'gen.image': '그림 생성', 'gen.video': '영상 생성'};
+const STG = {engine: '엔진 실행', probe: '원본 읽기', waveform: '파형', analyze: '분석', plan: '컷 계획', render: '렌더', report: '정리', caption: '자막', transcribe: '받아 적기', generate: '생성', upload: '그림 올림'};
 const kindName = function (k) { return KIND[k] || k || ''; }, stgName = function (x) { return STG[x] || x || ''; };
 const REDUCE = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
 const m = location.pathname.match(/^\/live\/([0-9a-f]{6,32})$/);
@@ -421,6 +421,7 @@ function jobPage(job) {
         if (ev.type === 'done' && !ev.out) $('result').textContent = '결과 파일이 작업 폴더 밖에 있어 여기서는 재생하지 않는다';
         if (ev.type === 'done') { pct(100, 0); if (ev.out) { const u = h(file(ev.out)); $('result').innerHTML = /\.(mp4|webm)$/.test(ev.out) ?
           `<video controls playsinline src="${u}"></video>` : /\.(wav|mp3|flac)$/.test(ev.out) ? `<audio controls src="${u}"></audio>` :
+          /\.(png|jpe?g|webp)$/.test(ev.out) ? `<img alt="생성 결과" src="${u}">` :
           /\.(srt|vtt)$/.test(ev.out) ? `<a href="${u}" download>자막 파일 받기</a> <span class="faint">${h(ev.out.split('.').pop().toUpperCase())} · ${caps.length}줄</span>` : `<a href="${u}">${h(ev.out)}</a>`; subtitles(); abSwitch(); } enableEdit(); }
         D.toast((ev.type === 'done' ? '완료 — ' : '멈춤 — ') + (ev.msg || ''), ev.type === 'done' ? 'done' : 'failed'); notify((ev.type === 'done' ? '완료: ' : '멈춤: ') + (ev.msg || '')); } };
     es.addEventListener('ping', function () { lastAt = Date.now(); backoff = 1000; });
