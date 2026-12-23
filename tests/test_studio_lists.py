@@ -446,3 +446,15 @@ def test_ia4_render_registers_one_project_asset(tmp_path):
     [t.start() for t in ts]; [t.join() for t in ts]
     from dabwayo import assets as _A
     assert sum(1 for r in _A.list_assets() if r.get("path") == str(g)) == 1
+
+
+def test_ia3b_editor_loads_tokens_not_theme():
+    """IA-3b: 편집기는 tokens.css+editor.css 만(theme.css 의 공용 .btn·.tl-* 가 새지 않게), studio.css 없음."""
+    d = os.path.join(os.path.dirname(__file__), "..", "dabwayo", "studio")
+    html = open(os.path.join(d, "index.html"), encoding="utf-8").read()
+    assert "/tokens.css" in html and "/editor.css" in html
+    assert "/theme.css" not in html and "/studio.css" not in html
+    assert open(os.path.join(d, "theme.css"), encoding="utf-8").read().startswith('@import url("/tokens.css");')
+    import re
+    css = open(os.path.join(d, "editor.css"), encoding="utf-8").read()
+    assert not re.search(r"(?<![&\w])#[0-9a-fA-F]{3,8}\b|rgba\(|uppercase|@keyframes|font-weight:\s*[6-9]00", css)

@@ -144,7 +144,7 @@ def test_theme_tokens_cover_live_page():
     """live.html·ui.js 는 #hex 하드코딩 없이 theme.css 토큰만 쓴다(var(--X) 가 정의돼 있어야 함)."""
     import re
     here = os.path.join(os.path.dirname(__file__), "..", "dabwayo", "studio")
-    theme = open(os.path.join(here, "theme.css"), encoding="utf-8").read()
+    theme = "".join(open(os.path.join(here, n), encoding="utf-8").read() for n in ("tokens.css", "theme.css"))
     defined = set(re.findall(r"(--[\w-]+)\s*:", theme))
     for name in ("live.html", "live.js", "ui.js"):
         src = open(os.path.join(here, name), encoding="utf-8").read()
@@ -157,7 +157,7 @@ def test_theme_tokens_cover_live_page():
 def test_theme_text_tokens_meet_wcag_aa():
     """글자로 쓰는 토큰(--fg·--fg-muted·--fg-faint, 상태색 --accent·--good·--warn·--danger)은 밝음·어둠 모든 배경(--bg·--surface·--surface-2·--inset)에서 4.5:1 이상."""
     import re
-    theme = open(os.path.join(os.path.dirname(__file__), "..", "dabwayo", "studio", "theme.css"), encoding="utf-8").read()
+    theme = open(os.path.join(os.path.dirname(__file__), "..", "dabwayo", "studio", "tokens.css"), encoding="utf-8").read()
 
     def lum(h):
         c = [int(h[i:i + 2], 16) / 255 for i in (1, 3, 5)]

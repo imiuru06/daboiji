@@ -1,0 +1,50 @@
+/* dabwayo Studio — 색·글꼴·모서리 토큰(정본, 항목 1260 IA-3b).
+   theme.css 는 이 파일을 @import 하고, 편집기(index.html)는 이 파일만 실어 공용 컴포넌트 규칙이 새지 않게 한다.
+   묶음은 정확히 네 개: 기본(밝음) · prefers dark · data-theme light · data-theme dark. 글자 토큰 대비는 tests/test_live.py 가 본다. */
+:root{
+  /* neutrals — cool blue bias, chosen not defaulted */
+  --bg:#f6f8fc; --surface:#ffffff; --surface-2:#eef2f9; --inset:#f1f4fb;
+  --line:#e2e7f0; --line-strong:#cdd5e4;
+  --fg:#0f1522; --fg-muted:#586179; --fg-faint:#646d82;
+  /* one accent */
+  --accent:#2f62e6; --accent-fg:#ffffff; --accent-weak:#eaf0ff; --accent-ring:#2f62e6aa;
+  /* semantic (not the accent) */
+  --good:#147a52; --warn:#97621a; --danger:#c23249;
+  --good-weak:#e5f5ee; --warn-weak:#fbf1dd; --danger-weak:#fbe6ea;
+  /* form */
+  --radius-sm:8px; --radius:11px; --radius-lg:16px; --radius-pill:999px;
+  --shadow:0 1px 2px rgba(16,22,40,.06), 0 10px 28px rgba(16,22,40,.07);
+  --shadow-sm:0 1px 2px rgba(16,22,40,.06);
+  --font:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Noto Sans KR","Apple SD Gothic Neo",sans-serif;
+  --mono:ui-monospace,SFMono-Regular,"SF Mono","Cascadia Code","Roboto Mono",monospace;
+  /* type scale */
+  --t-xs:11.5px; --t-sm:12.5px; --t-base:14px; --t-md:15px; --t-lg:18px; --t-xl:22px; --t-2xl:27px;
+}
+@media (prefers-color-scheme: dark){
+  :root{
+    --bg:#0b0e16; --surface:#121826; --surface-2:#1a2130; --inset:#0e131f;
+    --line:#232c3f; --line-strong:#333f57;
+    --fg:#eef2fa; --fg-muted:#98a2b6; --fg-faint:#828ca0;
+    --accent:#6a9bff; --accent-fg:#081226; --accent-weak:#16213c; --accent-ring:#6a9bffaa;
+    --good:#3fb984; --warn:#e0a83a; --danger:#ec6478;
+    --good-weak:#123227; --warn-weak:#2e2612; --danger-weak:#301820;
+    --shadow:0 1px 2px rgba(0,0,0,.5), 0 14px 34px rgba(0,0,0,.45);
+    --shadow-sm:0 1px 2px rgba(0,0,0,.5);
+  }
+}
+:root[data-theme="light"]{
+  --bg:#f6f8fc; --surface:#ffffff; --surface-2:#eef2f9; --inset:#f1f4fb;
+  --line:#e2e7f0; --line-strong:#cdd5e4; --fg:#0f1522; --fg-muted:#586179; --fg-faint:#646d82;
+  --accent:#2f62e6; --accent-fg:#ffffff; --accent-weak:#eaf0ff;
+  --good:#147a52; --warn:#97621a; --danger:#c23249;
+  --good-weak:#e5f5ee; --warn-weak:#fbf1dd; --danger-weak:#fbe6ea;
+  --shadow:0 1px 2px rgba(16,22,40,.06), 0 10px 28px rgba(16,22,40,.07);
+}
+:root[data-theme="dark"]{
+  --bg:#0b0e16; --surface:#121826; --surface-2:#1a2130; --inset:#0e131f;
+  --line:#232c3f; --line-strong:#333f57; --fg:#eef2fa; --fg-muted:#98a2b6; --fg-faint:#828ca0;
+  --accent:#6a9bff; --accent-fg:#081226; --accent-weak:#16213c;
+  --good:#3fb984; --warn:#e0a83a; --danger:#ec6478;
+  --good-weak:#123227; --warn-weak:#2e2612; --danger-weak:#301820;
+  --shadow:0 1px 2px rgba(0,0,0,.5), 0 14px 34px rgba(0,0,0,.45);
+}

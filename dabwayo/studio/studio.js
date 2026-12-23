@@ -84,8 +84,10 @@ async function loadClips(){
   const {tracks}=await api('GET','/api/projects/'+PID+'/clips');
   renderTimeline(tracks);
 }
-function clipColor(t){return {video:'#2f6fe0',image:'#2f9fe0',text:'#3bbf8e',callout:'#d9a13a',
-  solid:'#7b5cff',gradient:'#7b5cff'}[t]||'#4a90d9';}
+// 클립 색 = 토큰 농도로 종류 구분(항목 1260 IA-3b, #hex 없음)
+const _mix=(tok,p)=>'color-mix(in srgb,var('+tok+') '+p+'%,var(--surface))';
+function clipColor(t){return {video:_mix('--accent',45),image:_mix('--accent',25),text:_mix('--good',35),callout:_mix('--warn',35),
+  solid:_mix('--fg-faint',30),gradient:_mix('--fg-faint',30)}[t]||_mix('--accent',15);}
 function renderTimeline(tracks){
   const dur=parseFloat($('#time').max)||10;const host=$('#timelineTracks');
   if(!tracks||!tracks.length){host.innerHTML='<div class="tl-empty">클립이 없습니다 — 왼쪽 도구에서 배경·텍스트·미디어를 추가하세요</div>';updatePlayhead();return;}
