@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"/>
 <title>다봐요 — 실시간 작업</title>
 <link rel="stylesheet" href="/theme.css"/>
+<link rel="stylesheet" href="/app.css"/>
 <style>
   .grid2{ display:grid; gap:0 var(--space-5); grid-template-columns:minmax(0,1fr); }
   .grid2 > div{ min-width:0; }
@@ -36,7 +37,7 @@
 <body data-tab="live">
 <main class="page">
   <section id="listView">
-    <div class="sec__head" style="padding-top:var(--space-2)"><h2>실시간 작업</h2><span class="count" id="count"></span></div>
+    <div class="sec__head" style="padding-top:var(--space-2)"><h2>작업</h2><span class="count" id="count"></span></div>
     <p class="faint" style="margin:0 0 var(--space-2);font-size:var(--t-sm)">TTS·자동 컷·생성 — 엔진과 상관없이 도는 동안 여기서 본다</p>
     <div id="jobs"><div class="skel" style="height:44px;margin-bottom:6px"></div><div class="skel" style="height:44px"></div></div>
   </section>
@@ -102,6 +103,7 @@
     </div>
   </section>
 </main>
+<script src="/shell.js"></script>
 <script src="/ui.js"></script>
 <script src="/live.js"></script>
 </body>

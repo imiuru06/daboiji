@@ -360,3 +360,15 @@ def test_asset_file_by_id_ranged(studio, tmp_path, rng, code, n):
     rec = assets.register(str(f), kind="video", role="raw", probe=False)
     st, h, body = _req(base + "/api/assets/%s/file" % rec["id"], headers={"Range": rng} if rng else {})
     assert st == code and len(body) == n and h["Content-Type"] == "video/mp4"
+
+
+def test_ia2b_live_uses_single_shell(studio):
+    """/live 도 같은 셸(shell.js → ui.js 호환층) — 탭 4개, 옛 5탭 TABS 없음."""
+    base, _, _ = studio
+    body = _req(base + "/live")[2]
+    assert body.index(b"/shell.js") < body.index(b"/ui.js") and b"/app.css" in body
+    ui = _req(base + "/ui.js")[2]
+    assert b"APP" in ui and b"TABS" not in ui
+    shell = _req(base + "/shell.js")[2].decode()
+    for label in ("홈", "프로젝트", "작업", "라이브러리"):
+        assert '"%s"' % label in shell
