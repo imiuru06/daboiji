@@ -111,9 +111,10 @@ def add_variant(kind: str, eid: str, label: str, prompt_fragment: str = "",
     character e.g. {"kind":"outfit"}; for an environment e.g.
     {"time_of_day":"dawn","lighting":"cool","mood":"quiet","focus":"shallow"}."""
     rec = get(kind, eid)
+    extra = {k: val for k, val in (attributes or {}).items()
+             if k not in ("id", "label", "prompt_fragment", "refs")}   # 속성이 변형의 뼈대 칸을 덮지 못하게
     v = {"id": f"v_{uuid.uuid4().hex[:6]}", "label": label,
-         "prompt_fragment": prompt_fragment, "refs": list(refs or []),
-         **(attributes or {})}
+         "prompt_fragment": prompt_fragment, "refs": list(refs or []), **extra}
     rec.setdefault("variants", []).append(v)
     _write(kind, rec)
     return v

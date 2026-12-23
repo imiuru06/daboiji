@@ -1,4 +1,5 @@
 const $=s=>document.querySelector(s);
+const escH=x=>String(x==null?'':x).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 let PID=null, SPEC=null, SEL=null, CAPS=null, ASSETS={}, PLAYING=false;
 function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('show');setTimeout(()=>t.classList.remove('show'),1700);}
 function showTab(g,n){
@@ -39,7 +40,7 @@ async function boot(){
 async function refreshProjects(){
   const {projects}=await api('GET','/api/projects');
   $('#proj').innerHTML=projects.length
-    ? projects.map(p=>`<option value="${p.id}">${p.name} · ${(p.resolution||[]).join('×')}</option>`).join('')
+    ? projects.map(p=>`<option value="${escH(p.id)}">${escH(p.name)} · ${(p.resolution||[]).join('×')}</option>`).join('')
     : '<option value="">프로젝트 없음</option>';
   if(PID)$('#proj').value=PID;     // 고른 프로젝트는 주소가 정한다(옛: id 사전순 마지막)
 }
@@ -362,7 +363,7 @@ async function loadAssets(){
     ASSETS={};media.forEach(a=>ASSETS[a.id]=a);
     $('#mediaSel').innerHTML = media.length
       ? media.map(a=>{const d=(a.media&&a.media.duration)?' · '+a.media.duration+'s':'';
-          return `<option value="${a.id}">${a.kind==='video'?'영상':'이미지'} · ${a.id.slice(0,12)} · ${a.role||''}${d}</option>`;}).join('')
+          return `<option value="${escH(a.id)}">${a.kind==='video'?'영상':'이미지'} · ${escH(a.id.slice(0,12))} · ${escH(a.role||'')}${d}</option>`;}).join('')
       : '<option value="">등록된 미디어 없음 — 먼저 발행/업로드</option>';
   }catch(e){$('#mediaSel').innerHTML='<option value="">에셋을 불러올 수 없음</option>';}
 }

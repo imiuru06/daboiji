@@ -22,6 +22,10 @@ def test_variants_and_refs():
     v = R.add_variant("environment", e["id"], "dawn", prompt_fragment="cool light",
                       attributes={"time_of_day": "dawn", "lighting": "cool"})
     assert v["id"].startswith("v_") and v["time_of_day"] == "dawn"
+    # 고급 속성 JSON 이 변형의 뼈대 칸(id·label·refs)을 덮지 못한다(항목 1260 IA-5)
+    w = R.add_variant("environment", e["id"], "dusk", attributes={"id": "v_evil", "refs": ["x"], "label": "z", "mood": "calm"})
+    assert w["id"] != "v_evil" and w["refs"] == [] and w["label"] == "dusk" and w["mood"] == "calm"
+    R.remove_variant("environment", e["id"], w["id"])
     R.attach_ref("environment", e["id"], "ast_base")
     R.attach_ref("environment", e["id"], "ast_var", variant_id=v["id"])
     rec = R.get("environment", e["id"])
