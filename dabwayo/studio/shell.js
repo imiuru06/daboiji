@@ -36,6 +36,17 @@
     var t = document.createElement("div"); t.className = "toast" + (kind ? " toast--" + kind : ""); t.textContent = msg;
     box.appendChild(t); setTimeout(function () { t.remove(); }, 4200);
   };
+  /* 사람 말 우선(항목 1260 IA-5): 원 이름(영어·도구 id)은 화면에서 작게 따로 보인다 */
+  var WORDS = {
+    kind: { video: "영상", image: "이미지", audio: "소리" },
+    role: { raw: "원본", edited: "편집본", render: "렌더", final: "완성본", upload: "올린 파일", dewatermarked: "워터마크 지움",
+            broll: "B롤", reference: "기준 이미지", other: "기타" },
+    action: { "edit.autocut": "자동 컷 편집", "speech.tts": "음성 만들기", render: "편집기 렌더", upload: "올린 파일",
+              generate: "영상 만들기", dewatermark: "워터마크 지우기", "compose / edit": "편집·합성", "render / preview": "렌더·미리보기",
+              deliver: "전달" },
+    status: { done: "끝남", error: "실패", start: "시작", cancelled: "취소", queued: "대기", running: "진행 중" }
+  };
+  A.say = function (group, v) { var w = WORDS[group] || {}; v = v == null ? "" : String(v); return w[v] || w[v.replace(/^aistack\//, "")] || v; };
   A.wide = function () { return window.matchMedia("(min-width:900px)").matches; };
 
   /* 주소 = 화면 상태. set 은 replaceState(필터·정렬), go 는 pushState(다른 대상으로 이동) */

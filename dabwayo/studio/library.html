@@ -55,7 +55,7 @@
   }
   function cardRow(sec, r) {
     if (sec === "results")
-      return '<a class="tile" data-aid="' + h(r.id) + '" href="/a/' + h(r.id) + '">' + media(r, false) + "<small>" + h(r.kind || "") + (r.duration ? " " + A.dur(r.duration) : "") + "</small></a>";
+      return '<a class="tile" data-aid="' + h(r.id) + '" href="/a/' + h(r.id) + '">' + media(r, false) + "<small>" + h(A.say("kind", r.kind)) + (r.duration ? " " + A.dur(r.duration) : "") + "</small></a>";
     if (sec === "storyboards")
       return '<li><a class="row-a" href="/library/storyboards/' + h(r.id) + '"><span class="t"><b>' + h(r.name || r.id) + '</b><small>씬 ' + h(r.scenes) + " · 샷 " + h(r.shots) +
         " · " + h(A.when(r.updated)) + '</small></span><span class="go">›</span></a></li>';
@@ -127,12 +127,12 @@
         '<div class="actions"><a class="btn" href="' + h(file) + '" download="' + h(name) + '">내려받기</a>' +
         '<button class="btn btn--quiet" type="button" id="share">공유 링크 복사</button>' +
         '<a class="btn btn--quiet" href="/watch/' + h(aid) + '">공유 화면</a></div>' +
-        '<dl class="facts">' + fact("종류", h(a.kind) + " · " + h(a.role)) +
+        '<dl class="facts">' + fact("종류", h(A.say("kind", a.kind)) + " · " + h(A.say("role", a.role)) + ' <span class="faint mono">' + h(a.kind) + " · " + h(a.role) + "</span>") +
         fact("크기", md.width ? h(md.width) + "×" + h(md.height) : "") + fact("길이", md.duration ? h(A.dur(md.duration)) : "") +
-        fact("만든 시각", h(a.created || "")) + fact("만든 곳", h([src.action, src.provider].filter(Boolean).join(" · "))) +
+        fact("만든 시각", h(a.created || "")) + fact("만든 곳", src.action ? h(A.say("action", src.action)) + ' <span class="faint mono">' + h([src.action, src.provider].filter(Boolean).join(" · ")) + "</span>" : "") +
         fact("원본", src.parent ? '<a href="/a/' + h(src.parent) + '">' + h(src.parent) + "</a>" : "") +
-        fact("작업", src.job_id ? '<a href="/live/' + h(src.job_id) + '">' + h(src.job_id) + "</a>" : "") +
-        fact("프로젝트", (a.projects || []).map(function (p) { return '<a href="/p/' + h(p) + '">' + h(p) + "</a>"; }).join(" ")) +
+        fact("작업", src.job_id ? '<a href="/live/' + h(src.job_id) + '">작업 보기</a> <span class="faint mono">' + h(src.job_id) + "</span>" : "") +
+        fact("프로젝트", (a.projects || []).map(function (p) { return '<a data-pname="' + h(p) + '" href="/p/' + h(p) + '">' + h(p) + "</a>"; }).join(" ")) +
         fact("계보", (a.lineage || []).length > 1 ? a.lineage.map(function (x) { return x === aid ? h(x) : '<a href="/a/' + h(x) + '">' + h(x) + "</a>"; }).join(" ‹ ") : "") +
         fact("id", '<span class="mono">' + h(aid) + "</span>") + "</dl>" +
         (src.prompt ? '<div class="sect"><h2>프롬프트</h2></div><p class="muted" style="margin:0;font-size:var(--t-sm)">' + h(src.prompt) + "</p>" : "") +
@@ -140,6 +140,9 @@
         (cm.length ? '<ul class="rows">' + cm.map(function (c) { return '<li><div class="row-a"><span class="t"><b>' + h(c.text) + "</b><small>" +
           h(A.dur(c.t)) + " · " + h(c.author || "") + "</small></span></div></li>"; }).join("") + "</ul>" : '<p class="empty">아직 없습니다 — 공유 화면에서 남길 수 있습니다</p>') +
         "</div>";
+      document.querySelectorAll("a[data-pname]").forEach(function (l) {   // id 대신 프로젝트 이름
+        A.api("/api/projects/" + encodeURIComponent(l.dataset.pname)).then(function (sp) { if (sp && sp.name) l.textContent = sp.name; }).catch(function () {});
+      });
       document.getElementById("share").onclick = function () {
         var u = location.origin + "/watch/" + aid;
         (navigator.clipboard ? navigator.clipboard.writeText(u) : Promise.reject()).then(function () { A.toast("공유 링크를 복사했습니다", "done"); },

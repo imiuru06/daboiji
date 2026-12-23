@@ -34,33 +34,44 @@
   .ex{ display:block; background:var(--inset); border:var(--hair); border-radius:var(--r-s); padding:var(--space-2); margin:var(--space-1) 0;
        font-family:var(--mono); font-size:var(--t-xs); white-space:pre-wrap; }
   .muted{ color:var(--fg-muted); }
+  .raw{ font:var(--t-xs) var(--mono); color:var(--fg-faint); font-weight:400; }
+  .gpu{ color:var(--warn); } .low{ color:var(--good); }
 </style>
 </head>
 <body>
 
 <div class="wrap">
-  <p class="faint" style="margin:0;font-size:var(--t-sm)">에이전트(MCP)가 할 수 있는 동작·요리책·작업 기록 · <span id="ts"></span></p>
+  <p class="faint" style="margin:0;font-size:var(--t-sm)">에이전트가 다봐요로 할 수 있는 일과 최근 작업 기록 · <span id="ts"></span></p>
 
-  <h2>① MCP가 할 수 있는 동작</h2>
+  <h2>에이전트가 할 수 있는 일</h2>
   <div class="grid" id="actions"></div>
 
-  <h2>② 작업 타임라인 (전 → 후)</h2>
+  <h2>최근 작업 기록</h2>
   <div id="sampleNote"></div>
   <div class="tl" id="timeline"></div>
 
-  <h2>③ 프롬프트 가이드 — 여러 미디어를 연결하는 클립</h2>
+  <h2>프롬프트 요령 — 여러 클립을 이어 붙일 때</h2>
   <div id="prompts"></div>
 
-  <h2>④ 에셋 & 계보</h2>
+  <h2>결과물</h2>
   <div id="assets"></div>
 
-  <h2>⑤ 엔진 프리미티브 <span class="muted">(요소·효과·전환)</span></h2>
+  <h2>편집 엔진이 아는 것</h2>
   <div class="card" id="caps"></div>
 
 </div>
 <script src="/shell.js"></script>
 <script>
 APP.mount({ title: "엔진·도구", back: "/" });
+// 사람 말 우선: 「[done] ffmpeg-autocut 완료」 → 「자동 컷 편집 — 끝남 · ffmpeg-autocut 완료」, 원 기록은 작게
+function evTitle(e){
+  const m = /^\[(\w+)\]\s*(.*)$/.exec(e.summary||'');
+  const st = m ? APP.say('status', m[1]) : '';
+  return esc(APP.say('action', e.action||'')) + (st ? ' — ' + esc(st) : '') + ((m ? m[2] : e.summary) ? ' · ' + esc(m ? m[2] : e.summary) : '');
+}
+function evLinks(e){
+  return (e.outputs||[]).map(o => { const j = /\/live\/([0-9a-f]{6,32})$/.exec(o||''); return j ? `<a href="/live/${j[1]}">작업 보기</a>` : ''; }).join(' ');
+}
 let showAll = false; const TL_CAP = 15;
 const esc = s => String(s).replace(/[&<>]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
 
@@ -71,27 +82,23 @@ async function load(){
   // 1. actions
   document.getElementById('actions').innerHTML = d.actions.map(a=>`
     <div class="card">
-      <h3>${esc(a.action)}</h3>
+      <h3>${esc(APP.say('action', a.action))} <span class="raw">${esc(a.action)}</span></h3>
       <div>${esc(a.summary)}</div>
-      <div style="margin-top:8px">${a.tools.map(t=>`<span class="tag">${esc(t)}</span>`).join('')}</div>
-      <div class="meta" style="margin-top:6px">compute:
-        <span class="tag ${/GPU/.test(a.compute)?'gpu':'low'}">${esc(a.compute)}</span></div>
+      <div class="meta" style="margin-top:6px">필요한 자원: <span class="${/GPU/.test(a.compute)?'gpu':'low'}">${esc(a.compute)}</span></div>
+      <div class="raw" style="margin-top:6px">도구 ${a.tools.map(esc).join(' · ')}</div>
     </div>`).join('');
 
   // 2. timeline
   document.getElementById('sampleNote').innerHTML = d.activity_is_sample
-    ? `<div class="sample">⚠ 실제 기록이 비어 있어 <b>예시</b>를 표시합니다. Claude Code가 <code>log_activity</code>로 기록하면 여기에 실제 작업이 쌓입니다.</div>` : '';
+    ? `<div class="sample">실제 기록이 비어 있어 예시를 보여 줍니다. 에이전트가 작업을 기록하면 여기에 쌓입니다.</div>` : '';
   const evs = d.activity.slice().reverse();
   const shown = showAll ? evs : evs.slice(0, TL_CAP);
   document.getElementById('timeline').innerHTML = shown.map(e=>`
     <div class="ev">
       <div class="t">${esc(e.time||'')} ${e.sample?'· (예시)':''}</div>
-      <div class="act">${esc(e.action||'')} — ${esc(e.summary||'')}</div>
-      <div class="io">
-        <span class="b">${(e.inputs||[]).map(esc).join('<br>')||'—'}</span>
-        <span class="arrow">▶</span>
-        <span class="b">${(e.outputs||[]).map(esc).join('<br>')||'—'}</span>
-      </div>
+      <div class="act">${evTitle(e)}</div>
+      <div class="io">${evLinks(e)}</div>
+      <div class="raw">${esc(e.action||'')} · ${(e.inputs||[]).map(esc).join(', ')||'—'} → ${(e.outputs||[]).map(esc).join(', ')||'—'}</div>
       ${e.notes?`<div class="meta" style="margin-top:4px">${esc(e.notes)}</div>`:''}
     </div>`).join('') + (evs.length > TL_CAP
       ? `<button class="btn btn--quiet more" type="button" onclick="showAll=!showAll;load()">${showAll ? '최근 '+TL_CAP+'개만' : '전체 '+evs.length+'개 보기'}</button>` : '');
@@ -119,8 +126,8 @@ async function load(){
   const c = d.capabilities;
   const row = (k,v)=>`<div style="margin:4px 0"><span class="muted">${k}:</span> ${(v||[]).map(x=>`<span class="tag">${esc(x)}</span>`).join('')}</div>`;
   document.getElementById('caps').innerHTML =
-    row('elements', c.elements) + row('effects', c.effects) +
-    row('transitions', c.transitions) + row('easings', (c.easings||[]).slice(0,8));
+    row('요소', c.elements) + row('효과', c.effects) +
+    row('전환', c.transitions) + row('움직임 곡선', (c.easings||[]).slice(0,8));
 }
 load(); setInterval(() => { if (!document.hidden) load(); }, 5000);   // activity 자동 갱신, 숨은 탭은 쉼
 </script>
