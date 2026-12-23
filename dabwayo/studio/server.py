@@ -637,7 +637,8 @@ def _upsert_asset(path, kind, role, source, pid):
     with _RENDER_REG_LOCK:
         rec = assets.find_by_path(path)
         if rec is None:
-            rec = assets.register(path, kind=kind, role=role, probe=False, source=source,
+            rec = assets.register(path, kind=kind, role=role, probe=False,
+                                  source={k: v for k, v in source.items() if v is not None},
                                   projects=[pid] if pid else [])
         rec["media"] = media
         src = rec.setdefault("source", {})
