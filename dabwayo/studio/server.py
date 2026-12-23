@@ -23,7 +23,7 @@ from urllib.parse import parse_qs, urlparse
 from .. import capabilities as engine_capabilities
 from .. import mcp_server as M
 from ..service import OUTPUT_DIR, STORE
-from . import guide, live
+from . import guide, listing, live
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
@@ -47,6 +47,11 @@ def _undo(pid: str) -> bool:
     return True
 
 
+_FILE_TYPES = {".mp4": "video/mp4", ".mov": "video/quicktime", ".webm": "video/webm",
+               ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp",
+               ".gif": "image/gif", ".wav": "audio/wav", ".mp3": "audio/mpeg", ".m4a": "audio/mp4",
+               ".flac": "audio/flac", ".json": "application/json", ".srt": "text/plain; charset=utf-8"}
+
 # (method, regex) -> handler(handler, match, body) returning (status, obj_or_bytes, ctype)
 ROUTES = []
 
@@ -58,6 +63,55 @@ def route(method, pattern):
         ROUTES.append((method, rx, fn))
         return fn
     return deco
+
+
+def _qs(h) -> dict:
+    return parse_qs(urlparse(h.path).query) if h is not None else {}
+
+
+# -- 목록 커서 계약(listing.py) — limit·cursor 를 줄 때만, 안 주면 옛 모양 ----------
+def _project_summary(pid, spec, st):
+    w, hh = spec.get("width"), spec.get("height")
+    return {"id": pid, "name": spec.get("name", pid), "resolution": [w, hh],
+            "aspect": listing.aspect_of(w, hh), "fps": spec.get("fps"),
+            "tracks": len(spec.get("tracks", [])), **listing.stamps(st)}
+
+
+def _asset_summary(aid, a, st):
+    return {"id": a.get("id", aid), "name": os.path.basename(a.get("path") or "") or aid,
+            "kind": a.get("kind"), "role": a.get("role"),
+            "duration": (a.get("media") or {}).get("duration"),
+            "parent": (a.get("source") or {}).get("parent"),
+            "provider": (a.get("source") or {}).get("provider"),
+            "projects": a.get("projects", []),
+            "file": ("/files/" + os.path.basename(a["path"])) if a.get("path") else None,
+            **listing.stamps(st)}
+
+
+def _ref_summary(eid, r, st):
+    return {"id": r.get("id", eid), "name": r.get("name"), "description": r.get("description", ""),
+            "variants": len(r.get("variants", [])), "base_refs": len(r.get("base_refs", [])),
+            **listing.stamps(st)}
+
+
+def _sb_summary(sid, r, st):
+    return {"id": r.get("id", sid), "name": r.get("name"), "scenes": len(r.get("scenes", [])),
+            "shots": sum(len(sc.get("shots", [])) for sc in r.get("scenes", [])),
+            **listing.stamps(st)}
+
+
+def _match_project(it, f):
+    return all(it.get(k) == v for k, v in f.items())
+
+
+def _match_asset(it, f):
+    for k, v in f.items():
+        if k == "project":
+            if v not in (it.get("projects") or []):
+                return False
+        elif it.get(k) != v:
+            return False
+    return True
 
 
 @route("GET", r"/api/capabilities")
@@ -123,6 +177,11 @@ def _store_index(h, m, body):
 @route("GET", r"/api/assets")
 def _assets_list(h, m, body):
     from .. import assets
+    qs = _qs(h)
+    if listing.wants_page(qs):
+        p = listing.parse(qs, ("kind", "role", "project"))
+        items = listing.summaries(assets.assets_dir(), _asset_summary)
+        return 200, listing.page(items, p, _match_asset), None
     return 200, {"assets": assets.list_assets()}, None
 
 
@@ -149,23 +208,29 @@ def _comments_post(h, m, body):
 
 
 # -- Creative reference bibles (character / environment) + storyboard --------
-@route("GET", r"/api/references/(character|environment)")
+@route("GET", r"/api/references/(character|environment|prop)")
 def _refs_list(h, m, body):
+    qs = _qs(h)
+    if listing.wants_page(qs):
+        from .. import reference as _ref
+        p = listing.parse(qs)
+        items = listing.summaries(_ref._dir(m.group(1)), _ref_summary)
+        return 200, listing.page(items, p), None
     return 200, M.list_references(m.group(1)), None
 
 
-@route("POST", r"/api/references/(character|environment)")
+@route("POST", r"/api/references/(character|environment|prop)")
 def _refs_create(h, m, body):
     return 200, M.create_reference(m.group(1), body.get("name", "Untitled"),
                                    body.get("description", "")), None
 
 
-@route("GET", r"/api/references/(character|environment)/([A-Za-z0-9_]+)")
+@route("GET", r"/api/references/(character|environment|prop)/([A-Za-z0-9_]+)")
 def _refs_get(h, m, body):
     return 200, M.get_reference(m.group(1), m.group(2)), None
 
 
-@route("POST", r"/api/references/(character|environment)/([A-Za-z0-9_]+)/variant")
+@route("POST", r"/api/references/(character|environment|prop)/([A-Za-z0-9_]+)/variant")
 def _refs_add_variant(h, m, body):
     return 200, M.add_reference_variant(
         m.group(1), m.group(2), body.get("label", "variant"),
@@ -192,29 +257,29 @@ def _sb_resolve(h, m, body):
     return 200, M.resolve_shot(m.group(1), m.group(2)), None
 
 
-@route("POST", r"/api/references/(character|environment)/([A-Za-z0-9_]+)/attach")
+@route("POST", r"/api/references/(character|environment|prop)/([A-Za-z0-9_]+)/attach")
 def _refs_attach(h, m, body):
     return 200, M.attach_reference_asset(m.group(1), m.group(2), body["asset_id"],
                                          variant_id=body.get("variant_id")), None
 
 
-@route("DELETE", r"/api/references/(character|environment)/([A-Za-z0-9_]+)")
+@route("DELETE", r"/api/references/(character|environment|prop)/([A-Za-z0-9_]+)")
 def _refs_delete(h, m, body):
     return 200, M.remove_reference(m.group(1), m.group(2)), None
 
 
-@route("POST", r"/api/references/(character|environment)/([A-Za-z0-9_]+)/detach")
+@route("POST", r"/api/references/(character|environment|prop)/([A-Za-z0-9_]+)/detach")
 def _refs_detach(h, m, body):
     return 200, M.detach_reference_asset(m.group(1), m.group(2), body["asset_id"],
                                          variant_id=body.get("variant_id")), None
 
 
-@route("DELETE", r"/api/references/(character|environment)/([A-Za-z0-9_]+)/variant/([A-Za-z0-9_]+)")
+@route("DELETE", r"/api/references/(character|environment|prop)/([A-Za-z0-9_]+)/variant/([A-Za-z0-9_]+)")
 def _refs_del_variant(h, m, body):
     return 200, M.remove_reference_variant(m.group(1), m.group(2), m.group(3)), None
 
 
-@route("POST", r"/api/references/(character|environment)/([A-Za-z0-9_]+)/sheet")
+@route("POST", r"/api/references/(character|environment|prop)/([A-Za-z0-9_]+)/sheet")
 def _ref_sheet(h, m, body):
     if m.group(1) == "character":
         return 200, M.generate_character_sheet(m.group(2), angles=body.get("views"),
@@ -237,6 +302,12 @@ def _sb_bind(h, m, body):
 # -- First-class storyboard library (ADR-0002) ------------------------------
 @route("GET", r"/api/storyboards")
 def _sbs_list(h, m, body):
+    qs = _qs(h)
+    if listing.wants_page(qs):
+        from .. import storyboards as _sb
+        p = listing.parse(qs)
+        items = listing.summaries(_sb._dir(), _sb_summary)
+        return 200, listing.page(items, p), None
     return 200, M.list_storyboards(), None
 
 
@@ -339,6 +410,11 @@ def _upload(h, m, body):
 
 @route("GET", r"/api/projects")
 def _list(h, m, body):
+    qs = _qs(h)
+    if listing.wants_page(qs):
+        p = listing.parse(qs, ("aspect",))
+        items = listing.summaries(STORE.root, _project_summary, skip=lambda fn: fn.startswith("_"))
+        return 200, listing.page(items, p, _match_project), None
     out = []
     for pid in STORE.ids():
         if pid.startswith("_"):
@@ -571,14 +647,15 @@ class Handler(BaseHTTPRequestHandler):
             if fp:
                 return self._send_file_ranged(fp, ctype)
             return self._send(404, {"error": "not found"})
+        if path == "/favicon.ico":                 # 브라우저 자동 요청 — 404 로그 대신 빈 응답
+            return self._send(204, b"", "image/x-icon")
         if path.startswith("/files/"):
             name = os.path.basename(path[len("/files/"):])
             fp = os.path.join(OUTPUT_DIR, name)
-            if os.path.isfile(fp):
-                ctype = ("video/mp4" if name.endswith(".mp4")
-                         else "image/png" if name.endswith(".png") else "application/octet-stream")
-                with open(fp, "rb") as f:
-                    return self._send(200, f.read(), ctype)
+            if name and os.path.isfile(fp):
+                # Range·HEAD — iOS Safari 는 영상 재생에 Range 를 요구한다(/live-files 와 같은 처리)
+                return self._send_file_ranged(fp, _FILE_TYPES.get(os.path.splitext(name)[1].lower(),
+                                                                   "application/octet-stream"))
         if path.endswith((".css", ".js")):       # static UI assets next to the HTML
             fp = os.path.join(HERE, os.path.basename(path))
             if os.path.isfile(fp):
@@ -684,7 +761,7 @@ class Handler(BaseHTTPRequestHandler):
                     return self._send(400, {"error": str(e)})
         return self._send(404, {"error": f"no route for {self.command} {path}"})
 
-    do_GET = do_POST = do_PUT = do_PATCH = do_DELETE = _dispatch
+    do_GET = do_HEAD = do_POST = do_PUT = do_PATCH = do_DELETE = _dispatch
 
 
 def main():

@@ -1,0 +1,242 @@
+"""Studio 목록 커서 계약·요약 색인(IA-1) + 보드 prop·/files Range·HEAD·favicon(IA-0) — 항목 1260."""
+import json
+import os
+import threading
+import time
+import urllib.error
+import urllib.request
+
+import pytest
+
+
+@pytest.fixture
+def studio(tmp_path, monkeypatch):
+    from dabwayo.service import STORE
+    from dabwayo.studio import server
+    store, out = tmp_path / "store", tmp_path / "out"
+    store.mkdir(), out.mkdir()
+    monkeypatch.setattr(STORE, "root", str(store))
+    monkeypatch.setattr(server, "OUTPUT_DIR", str(out))
+    from http.server import ThreadingHTTPServer
+    srv = ThreadingHTTPServer(("127.0.0.1", 0), server.Handler)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    yield "http://127.0.0.1:%d" % srv.server_address[1], store, out
+    srv.shutdown()
+
+
+def _req(url, method="GET", headers=None):
+    req = urllib.request.Request(url, headers=headers or {}, method=method)
+    try:
+        with urllib.request.urlopen(req, timeout=10) as r:
+            return r.status, dict(r.headers), r.read()
+    except urllib.error.HTTPError as e:
+        return e.code, dict(e.headers), e.read()
+
+
+def _j(url):
+    st, _, body = _req(url)
+    return st, json.loads(body or b"{}")
+
+
+def _projects(store, n, t0=1_700_000_000):
+    for i in range(n):
+        w, h = ((1080, 1920), (1920, 1080), (1000, 1000))[i % 3]
+        p = store / ("%012x.json" % (0xabc000 + i))
+        p.write_text(json.dumps({"name": "p%02d" % i, "width": w, "height": h, "fps": 30, "tracks": []}))
+        os.utime(p, (t0 + i, t0 + i))        # 만든 순서 = 수정 순서(p00 가장 오래됨)
+    (store / "_activity.json").write_text("[]")   # 밑줄 파일은 프로젝트가 아님
+
+
+def _walk(url_first):
+    """커서를 끝까지 따라가며 모든 항목 id 를 모은다."""
+    ids, url, pages = [], url_first, 0
+    while True:
+        st, d = _j(url)
+        assert st == 200, d
+        ids += [it["id"] for it in d["items"]]
+        pages += 1
+        if not d["next_cursor"]:
+            return ids, pages, d
+        sep = "&" if "?" in url_first else "?"
+        url = url_first + sep + "cursor=" + d["next_cursor"]
+
+
+# ---- IA-0 -----------------------------------------------------------------
+@pytest.mark.parametrize("kind", ["character", "environment", "prop"])
+def test_reference_kinds_list_200(studio, kind):
+    base, _, _ = studio
+    st, d = _j(base + "/api/references/" + kind)
+    assert st == 200 and d["ok"] and d["references"] == []
+    req = urllib.request.Request(base + "/api/references/" + kind, method="POST",
+                                 data=json.dumps({"name": "x"}).encode(), headers={"Content-Type": "application/json"})
+    with urllib.request.urlopen(req, timeout=10) as r:
+        assert r.status == 200
+    st, d = _j(base + "/api/references/" + kind)
+    assert st == 200 and d["count"] == 1
+
+
+@pytest.mark.parametrize("rng,code,clen,crange", [
+    (None, 200, 1000, None),
+    ("bytes=0-99", 206, 100, "bytes 0-99/1000"),
+    ("bytes=900-", 206, 100, "bytes 900-999/1000"),
+    ("bytes=-10", 206, 10, "bytes 990-999/1000"),
+    ("bytes=5000-", 416, None, "bytes */1000"),
+])
+def test_files_range(studio, rng, code, clen, crange):
+    base, _, out = studio
+    (out / "clip.mp4").write_bytes(bytes(range(250)) * 4)
+    st, h, body = _req(base + "/files/clip.mp4", headers={"Range": rng} if rng else {})
+    assert st == code
+    if clen is not None:
+        assert len(body) == clen and h["Content-Type"] == "video/mp4" and h["Accept-Ranges"] == "bytes"
+    if crange:
+        assert h["Content-Range"] == crange
+
+
+@pytest.mark.parametrize("path,code,ctype", [
+    ("/files/clip.mp4", 200, "video/mp4"),
+    ("/files/still.png", 200, "image/png"),
+    ("/files/missing.mp4", 404, None),
+    ("/files/../../etc/passwd", 404, None),
+])
+def test_files_head_and_guard(studio, path, code, ctype):
+    base, _, out = studio
+    (out / "clip.mp4").write_bytes(b"x" * 1000)
+    (out / "still.png").write_bytes(b"\x89PNG" + b"x" * 20)
+    st, h, body = _req(base + path, method="HEAD")
+    assert st == code and body == b""
+    if ctype:
+        assert h["Content-Type"] == ctype and int(h["Content-Length"]) > 0
+
+
+def test_favicon_no_404(studio):
+    base, _, _ = studio
+    assert _req(base + "/favicon.ico")[0] == 204
+
+
+# ---- IA-1 -----------------------------------------------------------------
+def test_old_shapes_unchanged_without_limit(studio):
+    base, store, _ = studio
+    _projects(store, 3)
+    st, d = _j(base + "/api/projects")
+    assert st == 200 and set(d) == {"projects"} and len(d["projects"]) == 3
+    assert set(d["projects"][0]) == {"id", "name", "resolution"}
+    assert set(_j(base + "/api/assets")[1]) == {"assets"}
+    assert set(_j(base + "/api/storyboards")[1]) >= {"ok", "count", "storyboards"}
+    assert set(_j(base + "/api/references/character")[1]) >= {"ok", "count", "references"}
+
+
+@pytest.mark.parametrize("sort,first", [("-updated", "p69"), ("name", "p00"), ("-created", None)])
+def test_projects_cursor_walk_complete(studio, sort, first):
+    base, store, _ = studio
+    _projects(store, 70)
+    ids, pages, last = _walk(base + "/api/projects?limit=30&sort=" + sort)
+    assert pages == 3 and len(ids) == 70 and len(set(ids)) == 70
+    st, d = _j(base + "/api/projects?limit=30&sort=" + sort)
+    assert d["total"] == 70 and d["sort"] == sort and d["limit"] == 30
+    assert set(d["items"][0]) >= {"id", "name", "resolution", "aspect", "fps", "tracks", "updated", "created"}
+    assert not any(k.startswith("_") for k in d["items"][0])
+    if first:
+        assert d["items"][0]["name"] == first
+
+
+def test_cursor_stable_when_items_added_and_removed_between_pages(studio):
+    base, store, _ = studio
+    _projects(store, 10)
+    st, d1 = _j(base + "/api/projects?limit=4")
+    seen = [it["id"] for it in d1["items"]]            # p09..p06
+    newer = store / "ffffffffffff.json"                # 새 항목(가장 최근) — 다음 쪽에 섞이면 안 됨
+    newer.write_text(json.dumps({"name": "new", "width": 1, "height": 1}))
+    os.utime(newer, (1_800_000_000,) * 2)
+    os.remove(store / ("%012x.json" % (0xabc000 + 5)))  # 아직 안 본 p05 를 지움
+    ids, url = [], base + "/api/projects?limit=4&cursor=" + d1["next_cursor"]
+    while url:
+        st, d = _j(url)
+        ids += [it["id"] for it in d["items"]]
+        url = base + "/api/projects?limit=4&cursor=" + d["next_cursor"] if d["next_cursor"] else None
+    names = {i: json.loads((store / (i + ".json")).read_text())["name"] for i in seen + ids}
+    assert [names[i] for i in seen + ids] == ["p09", "p08", "p07", "p06", "p04", "p03", "p02", "p01", "p00"]
+
+
+@pytest.mark.parametrize("query,code", [
+    ("limit=0", 400), ("limit=abc", 400), ("limit=-3", 400),
+    ("limit=30&sort=bogus", 400), ("cursor=@@@", 400),
+    ("limit=500", 200), ("limit=1", 200),
+])
+def test_param_validation(studio, query, code):
+    base, store, _ = studio
+    _projects(store, 3)
+    st, d = _j(base + "/api/projects?" + query)
+    assert st == code, d
+    if query == "limit=500":
+        assert d["limit"] == 100
+
+
+def test_cursor_from_other_sort_rejected(studio):
+    base, store, _ = studio
+    _projects(store, 5)
+    cur = _j(base + "/api/projects?limit=2&sort=name")[1]["next_cursor"]
+    st, d = _j(base + "/api/projects?limit=2&sort=-updated&cursor=" + cur)
+    assert st == 400 and "sort" in d["error"]
+
+
+@pytest.mark.parametrize("query,expect", [
+    ("q=P0", 10), ("q=p69", 1), ("q=zzz", 0),
+    ("aspect=9:16", 24), ("aspect=16:9", 23), ("aspect=1:1", 23),
+    ("aspect=9:16&q=p6", 4),
+])
+def test_projects_search_and_filter(studio, query, expect):
+    base, store, _ = studio
+    _projects(store, 70)
+    st, d = _j(base + "/api/projects?limit=100&" + query)
+    assert st == 200 and d["total"] == expect == len(d["items"])
+
+
+def test_assets_filters_and_index_cache(studio):
+    base, store, _ = studio
+    from dabwayo import assets
+    adir = assets.assets_dir()
+    for i in range(12):
+        rec = {"id": "ast_%04x" % i, "kind": "video" if i % 3 == 0 else "image",
+               "role": "raw" if i % 2 else "reference", "path": "/x/f%d.mp4" % i,
+               "projects": ["aaa"] if i < 5 else [], "created": "2026"}
+        with open(os.path.join(adir, rec["id"] + ".json"), "w") as f:
+            json.dump(rec, f)
+    for q, n in (("kind=video", 4), ("kind=image&role=raw", 4), ("project=aaa", 5), ("kind=audio", 0)):
+        st, d = _j(base + "/api/assets?limit=50&" + q)
+        assert st == 200 and d["total"] == n, (q, d)
+    st, d = _j(base + "/api/assets?limit=5")
+    assert d["items"][0]["file"].startswith("/files/") and d["next_cursor"]
+    # 바뀐 파일만 다시 읽는다 — 내용을 바꾸면(크기·mtime 변화) 새 값이 나간다
+    p = os.path.join(adir, "ast_0000.json")
+    rec = json.load(open(p)); rec["role"] = "edited-role"
+    time.sleep(0.01)
+    with open(p, "w") as f:
+        json.dump(rec, f)
+    st, d = _j(base + "/api/assets?limit=50&role=edited-role")
+    assert d["total"] == 1
+    # 지워진 파일은 빠진다
+    os.remove(p)
+    assert _j(base + "/api/assets?limit=50")[1]["total"] == 11
+
+
+def test_filter_not_allowed_is_ignored_on_unfiltered_lists(studio):
+    base, _, _ = studio
+    st, d = _j(base + "/api/storyboards?limit=10&kind=video")   # 허용 키가 아니면 무시
+    assert st == 200 and d["items"] == [] and d["next_cursor"] is None and d["total"] == 0
+
+
+def test_storyboards_and_prop_refs_paged(studio):
+    base, _, _ = studio
+    for i in range(3):
+        req = urllib.request.Request(base + "/api/storyboards", method="POST",
+                                     data=json.dumps({"name": "sb%d" % i}).encode())
+        urllib.request.urlopen(req, timeout=10).read()
+        req = urllib.request.Request(base + "/api/references/prop", method="POST",
+                                     data=json.dumps({"name": "prop%d" % i}).encode())
+        urllib.request.urlopen(req, timeout=10).read()
+    ids, pages, _ = _walk(base + "/api/storyboards?limit=2&sort=name")
+    assert pages == 2 and len(ids) == 3
+    st, d = _j(base + "/api/references/prop?limit=10&sort=name")
+    assert [it["name"] for it in d["items"]] == ["prop0", "prop1", "prop2"]
+    assert set(d["items"][0]) >= {"id", "name", "variants", "base_refs", "updated"}
