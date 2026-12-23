@@ -369,13 +369,15 @@ async function loadAssets(){
 }
 /* 항목 1260 IA-6: 결과물은 id 대신 썸네일·이름·종류로 고른다(id 는 작게) */
 let MEDIA=[],MEDIA_SHOWN=0;
+/* shell.js WORDS.role 와 같은 낱말(편집기는 shell.js 를 싣지 않음 — 고칠 땐 둘 다) */
 const ROLE_KO={raw:'원본',edited:'편집본',render:'렌더',final:'완성본',upload:'올린 파일',dewatermarked:'워터마크 지움',broll:'B롤',reference:'기준 이미지',expression:'표정',qc_frame:'점검 프레임',other:'기타'};
 function mediaName(a){const p=String(a.path||a.uri||'');return p.split('/').pop()||a.id;}
 function drawMedia(n){
   const box=$('#mediaPick');
   if(!MEDIA.length){box.innerHTML='<p class="hint">라이브러리에 영상·이미지가 아직 없습니다 — 업로드하거나 작업 결과가 생기면 여기에 보입니다.</p>';
     $('#mediaMore').classList.add('hide');MEDIA_SHOWN=0;return;}
-  MEDIA_SHOWN=Math.min(n,MEDIA.length);const sel=$('#mediaSel').value;
+  const sel=$('#mediaSel').value,si=MEDIA.findIndex(a=>a.id===sel);  // 고른 것이 늘 보이게(다시 읽기로 뒤로 밀려도)
+  MEDIA_SHOWN=Math.min(Math.max(n,si+1),MEDIA.length);
   box.innerHTML=MEDIA.slice(0,MEDIA_SHOWN).map(a=>{
     const f='/api/assets/'+encodeURIComponent(a.id)+'/file',v=a.kind==='video';
     const d=(a.media&&a.media.duration)?' · '+(+a.media.duration).toFixed(1)+'초':'';

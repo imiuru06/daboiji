@@ -40,7 +40,7 @@
   var WORDS = {
     kind: { video: "영상", image: "이미지", audio: "소리" },
     role: { raw: "원본", edited: "편집본", render: "렌더", final: "완성본", upload: "올린 파일", dewatermarked: "워터마크 지움",
-            broll: "B롤", reference: "기준 이미지", other: "기타" },
+            broll: "B롤", reference: "기준 이미지", expression: "표정", qc_frame: "점검 프레임", other: "기타" },
     action: { "edit.autocut": "자동 컷 편집", "speech.tts": "음성 만들기", render: "편집기 렌더", upload: "올린 파일",
               generate: "영상 만들기", dewatermark: "워터마크 지우기", "compose / edit": "편집·합성", "render / preview": "렌더·미리보기",
               deliver: "전달" },

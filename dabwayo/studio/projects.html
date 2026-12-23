@@ -100,8 +100,9 @@
       A.api("/api/live/jobs").then(function (d) {
         var js = (d.jobs || []).filter(function (j) { return j.project_id === cur; });
         box.innerHTML = js.length ? '<ul class="rows">' + js.map(function (j) {
-          return '<li><a class="row-a" href="/live/' + h(j.job_id) + '"><span class="t"><b>' + h(A.say("action", j.kind)) + ' <span class="faint mono">' + h(j.kind) + '</span></b><small><span class="stt stt--' + h(j.status) + '">' +
-            h(A.say("status", j.status)) + "</span> · " + h(A.when(j.updated_at)) + '</small></span><span class="go">›</span></a></li>'; }).join("") + "</ul>"
+          return '<li><a class="row-a" href="/live/' + h(j.job_id) + '"><span class="t"><b>' + h(A.say("action", j.kind)) + '</b><small><span class="stt stt--' + h(j.status) + '">' +
+            h(A.say("status", j.status)) + "</span> · " + h(A.when(j.updated_at)) +
+            (A.say("action", j.kind) !== String(j.kind || "") ? ' · <span class="mono">' + h(j.kind) + "</span>" : "") + '</small></span><span class="go">›</span></a></li>'; }).join("") + "</ul>"
           : '<p class="empty">이 프로젝트에서 시작한 작업이 없습니다</p>';
       });
       return;
@@ -112,7 +113,7 @@
         empty: '<p class="empty">이 프로젝트에 연결된 결과가 없습니다</p>',
         row: function (a) { var md = !a.file ? "" : a.kind === "video" ? '<video muted playsinline preload="metadata" src="' + h(a.file) + '#t=0.5"></video>'
           : a.kind === "image" ? '<img loading="lazy" alt="" src="' + h(a.file) + '">' : "";
-          return '<a class="tile" href="/a/' + h(a.id) + '">' + md + "<small>" + h(A.say("kind", a.kind)) + " · " + h(A.say("role", a.role)) + "</small></a>"; } });
+          return '<a class="tile" href="/a/' + h(a.id) + '">' + md + "<small>" + h(A.say("kind", a.kind)) + (a.role ? " · " + h(A.say("role", a.role)) : "") + "</small></a>"; } });
     }
   }
   function showDetail(pid) {

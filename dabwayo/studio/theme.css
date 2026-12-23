@@ -36,7 +36,7 @@ code,.mono{ font-family:var(--mono); font-variant-numeric:tabular-nums; }
   /* 항목 1260 IA-6: 채움 버튼 없음 — 주 동작도 테두리(강조색 글자·옅은 강조 테두리), 편집기·시트와 같은 체계 */
   border:1px solid color-mix(in srgb, var(--accent) 55%, transparent);
   background:transparent; color:var(--accent); cursor:pointer; transition:background .15s; }
-.btn:hover{ background:var(--accent-weak); } .btn:active{ transform:translateY(1px); }
+.btn:not(:disabled):hover{ background:var(--accent-weak); } .btn:active{ transform:translateY(1px); }
 .btn--ghost{ background:transparent; color:var(--fg); border-color:var(--line-strong); }
 .btn--ghost:hover{ background:var(--surface-2); filter:none; }
 .btn--sm{ padding:6px 10px; font-size:var(--t-xs); }
