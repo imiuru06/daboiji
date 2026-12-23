@@ -284,9 +284,14 @@ function jobPage(job) {
       .catch(function () { D.toast('다시 만들기 실패 — 연결', 'failed'); b.disabled = false; b.textContent = '다시 만들기'; }); };
 
   // ── 이벤트 흐름 ───────────────────────────────────────────────────
+  // 흐름이 소리 없이 멈추면(프록시·연결 끊김에 오류가 안 옴) 30초 뒤 마지막 seq 다음부터 다시 잇는다
+  let es = null, lastSeq = 0, lastAt = Date.now();
+  setInterval(function () { if (!done && es && Date.now() - lastAt > 30000) { es.close(); log({type: 'log', msg: '흐름 멈춤 — 다시 잇는 중'}); start(); } }, 5000);
   const start = function () {
-    const es = new EventSource(api + '/events');
+    lastAt = Date.now();
+    es = new EventSource(api + '/events' + (lastSeq ? '?after=' + lastSeq : ''));
     es.onmessage = function (e) { let ev; try { ev = JSON.parse(e.data); } catch (_) { return; }
+      lastAt = Date.now(); if (ev.seq) { if (ev.seq <= lastSeq) return; lastSeq = ev.seq; }
       if (ev.kind) { $('kind').textContent = ev.kind; jobKind = ev.kind; } if (ev.engine) $('engine').textContent = ev.engine + (human ? ' · 사람 수정' : '');
       switch (ev.type) {
         case 'stage': if (stages[stages.length - 1] !== ev.stage) stages.push(ev.stage); stage = ev.stage; drawSteps(); status('running');
