@@ -85,7 +85,7 @@ def _asset_summary(aid, a, st):
             "provider": (a.get("source") or {}).get("provider"),
             "projects": a.get("projects", []),
             "file": ("/files/" + os.path.basename(a["path"])) if a.get("path") else None,
-            **listing.stamps(st)}
+            **listing.stamps(st, a.get("created"))}
 
 
 def _ref_summary(eid, r, st):
@@ -179,7 +179,7 @@ def _assets_list(h, m, body):
     from .. import assets
     qs = _qs(h)
     if listing.wants_page(qs):
-        p = listing.parse(qs, ("kind", "role", "project"))
+        p = listing.parse(qs, ("kind", "role", "project"), sorts=listing.SORTS)
         items = listing.summaries(assets.assets_dir(), _asset_summary)
         return 200, listing.page(items, p, _match_asset), None
     return 200, {"assets": assets.list_assets()}, None
@@ -740,8 +740,9 @@ class Handler(BaseHTTPRequestHandler):
                 body = json.loads(self.rfile.read(length) or b"{}")
             except json.JSONDecodeError:
                 return self._send(400, {"error": "invalid JSON"})
+        want = "GET" if self.command == "HEAD" else self.command   # HEAD = GET 머리만(_send 가 본문 생략)
         for method, rx, fn in ROUTES:
-            if method != self.command:
+            if method != want:
                 continue
             mt = rx.match(path)
             if mt:

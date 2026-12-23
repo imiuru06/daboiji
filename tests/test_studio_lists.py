@@ -126,7 +126,7 @@ def test_old_shapes_unchanged_without_limit(studio):
     assert set(_j(base + "/api/references/character")[1]) >= {"ok", "count", "references"}
 
 
-@pytest.mark.parametrize("sort,first", [("-updated", "p69"), ("name", "p00"), ("-created", None)])
+@pytest.mark.parametrize("sort,first", [("-updated", "p69"), ("name", "p00")])
 def test_projects_cursor_walk_complete(studio, sort, first):
     base, store, _ = studio
     _projects(store, 70)
@@ -136,8 +136,8 @@ def test_projects_cursor_walk_complete(studio, sort, first):
     assert d["total"] == 70 and d["sort"] == sort and d["limit"] == 30
     assert set(d["items"][0]) >= {"id", "name", "resolution", "aspect", "fps", "tracks", "updated", "created"}
     assert not any(k.startswith("_") for k in d["items"][0])
-    if first:
-        assert d["items"][0]["name"] == first
+    assert d["items"][0]["name"] == first
+    assert d["items"][0]["created"] is None      # 프로젝트 기록엔 만든 시각이 없다 — 파일 시각으로 꾸미지 않음
 
 
 def test_cursor_stable_when_items_added_and_removed_between_pages(studio):
@@ -162,6 +162,7 @@ def test_cursor_stable_when_items_added_and_removed_between_pages(studio):
     ("limit=0", 400), ("limit=abc", 400), ("limit=-3", 400),
     ("limit=30&sort=bogus", 400), ("cursor=@@@", 400),
     ("limit=500", 200), ("limit=1", 200),
+    ("limit=5&sort=-created", 400),           # 프로젝트는 만든 시각이 없어 -created 를 안 받는다
 ])
 def test_param_validation(studio, query, code):
     base, store, _ = studio
@@ -240,3 +241,43 @@ def test_storyboards_and_prop_refs_paged(studio):
     st, d = _j(base + "/api/references/prop?limit=10&sort=name")
     assert [it["name"] for it in d["items"]] == ["prop0", "prop1", "prop2"]
     assert set(d["items"][0]) >= {"id", "name", "variants", "base_refs", "updated"}
+
+
+@pytest.mark.parametrize("bad", ['{"name": "a", "tracks": null}', "null", "[]", "{broken", '"str"'])
+def test_one_bad_file_does_not_break_paged_list(studio, bad):
+    base, store, _ = studio
+    _projects(store, 3)
+    (store / "badbadbadbad.json").write_text(bad)
+    st, d = _j(base + "/api/projects?limit=10")
+    assert st == 200 and d["total"] == 3   # 깨진·모양 다른 파일은 빠지고 나머지 셋은 그대로
+    assert {it["name"] for it in d["items"]} >= {"p00", "p01", "p02"}
+
+
+def test_assets_created_sort_uses_record_not_file_time(studio):
+    base, _, _ = studio
+    from dabwayo import assets
+    adir = assets.assets_dir()
+    for i, created in enumerate(["2026-01-01 00:00:00", "2026-03-01 00:00:00", "2026-02-01 00:00:00"]):
+        with open(os.path.join(adir, "ast_%04x.json" % i), "w") as f:
+            json.dump({"id": "ast_%04x" % i, "kind": "image", "role": "r", "created": created}, f)
+    # 가장 오래된 것을 나중에 다시 저장(os.replace 처럼 새 파일) — -created 순서는 그대로여야 한다
+    p = os.path.join(adir, "ast_0000.json")
+    rec = json.load(open(p)); rec["role"] = "edited"
+    tmp = p + ".tmp"
+    with open(tmp, "w") as f:
+        json.dump(rec, f)
+    os.replace(tmp, p)
+    st, d = _j(base + "/api/assets?limit=10&sort=-created")
+    assert st == 200 and [it["id"] for it in d["items"]] == ["ast_0001", "ast_0002", "ast_0000"]
+    assert d["items"][0]["created"].startswith("2026-03-01")
+    st, d = _j(base + "/api/assets?limit=10&sort=-updated")
+    assert d["items"][0]["id"] == "ast_0000"
+
+
+@pytest.mark.parametrize("path", ["/api/projects", "/api/projects?limit=5", "/api/storyboards", "/live"])
+def test_head_mirrors_get_without_body(studio, path):
+    base, store, _ = studio
+    _projects(store, 2)
+    gst, gh, gbody = _req(base + path)
+    hst, hh, hbody = _req(base + path, method="HEAD")
+    assert hst == gst == 200 and hbody == b"" and int(hh["Content-Length"]) == len(gbody)

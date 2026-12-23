@@ -6,7 +6,8 @@
     200 {"items": [...], "next_cursor": "<opaque>"|null, "total": <int>, "sort": "-updated", "limit": 30}
 
 - limit 기본 30, 최대 100(넘으면 100), 1 미만·숫자 아님은 400.
-- sort 는 SORTS 안에서만(그 밖은 400). 커서는 (정렬 값, id) 키셋이라 사이에
+- sort 는 목록이 허용한 것만(그 밖은 400). -created 는 기록 자체에 만든 시각이 있는
+  목록(assets)만 — 저장이 os.replace 라 파일 birthtime 은 「마지막 저장」이어서 쓰지 않는다. 커서는 (정렬 값, id) 키셋이라 사이에
   항목이 더해지거나 지워져도 중복·누락이 없다. 클라이언트는 커서를 해석하지 않는다.
 - 커서의 sort 가 요청 sort 와 다르면 400(다른 정렬의 커서를 섞지 않는다).
 - q 는 이름·id 부분 일치(대소문자 무시). 필터는 목록마다 허용 키만.
@@ -22,6 +23,7 @@ import json
 import os
 import threading
 import time
+from datetime import datetime
 from typing import Callable, Dict, Iterable, List, Optional
 
 LIMIT_DEFAULT = 30
@@ -46,11 +48,12 @@ def summaries(dirpath: str, summarize: Callable[[str, dict, os.stat_result], Opt
         names = os.listdir(dirpath)
     except OSError:
         return []
-    out = []
+    out, seen = [], set()
     for fn in names:
         if not fn.endswith(".json") or fn.startswith(".") or skip(fn):
             continue
         p = os.path.join(dirpath, fn)
+        seen.add(p)
         try:
             st = os.stat(p)
         except OSError:                      # 목록과 stat 사이에 사라짐
@@ -64,27 +67,44 @@ def summaries(dirpath: str, summarize: Callable[[str, dict, os.stat_result], Opt
         try:
             with open(p, encoding="utf-8") as f:
                 rec = json.load(f)
-            summ = summarize(fn[:-5], rec, st)
-        except (OSError, ValueError):
+            summ = summarize(fn[:-5], rec, st) if isinstance(rec, dict) else None
+        except Exception:                     # noqa: BLE001 — 한 파일이 목록 전체를 깨지 않게(옛 경로와 같음)
             summ = None                       # 깨진 파일은 목록에서 빼되, 고쳐지면 다시 읽음
         with _LOCK:
             _CACHE[p] = (st.st_mtime_ns, st.st_size, summ)
         if summ is not None:
             out.append(summ)
+    prefix = os.path.join(dirpath, "")
+    with _LOCK:                               # 지워진 파일의 요약은 버린다
+        for k in [k for k in _CACHE if k.startswith(prefix) and k not in seen
+                  and os.sep not in k[len(prefix):]]:
+            del _CACHE[k]
     return out
 
 
-def stamps(st: os.stat_result) -> dict:
-    created = getattr(st, "st_birthtime", None) or st.st_ctime
-    return {"updated": iso(st.st_mtime), "created": iso(created),
-            "_u": st.st_mtime, "_c": created}
+def _parse_time(v) -> Optional[float]:
+    """기록 속 시각(숫자 epoch 또는 'YYYY-MM-DD HH:MM:SS'·ISO 8601) → epoch, 못 읽으면 None."""
+    if isinstance(v, (int, float)) and not isinstance(v, bool):
+        return float(v)
+    if isinstance(v, str) and v:
+        try:
+            return datetime.fromisoformat(v.replace("Z", "+00:00")).timestamp()
+        except ValueError:
+            return None
+    return None
+
+
+def stamps(st: os.stat_result, created=None) -> dict:
+    """updated = 파일 mtime. created = 기록 자체의 만든 시각(없으면 null — 파일 시각으로 꾸미지 않는다)."""
+    c = _parse_time(created)
+    return {"updated": iso(st.st_mtime), "created": iso(c), "_u": st.st_mtime, "_c": c}
 
 
 def _key(sort: str, it: dict):
     if sort == "name":
         return [str(it.get("name") or "").casefold(), str(it["id"])]
     field = "_u" if sort == "-updated" else "_c"
-    return [float(it.get(field) or 0), str(it["id"])]
+    return [float(it.get(field) or 0.0), str(it["id"])]
 
 
 def _enc(sort: str, key) -> str:
@@ -107,7 +127,7 @@ def _dec(cursor: str, sort: str):
     return key
 
 
-def parse(qs: dict, filters: Iterable[str] = ()) -> dict:
+def parse(qs: dict, filters: Iterable[str] = (), sorts: Iterable[str] = ("-updated", "name")) -> dict:
     """parse_qs 결과 → 검증된 매개변수. 잘못되면 ValueError(→ 400)."""
     one = lambda k, dflt=None: (qs.get(k) or [dflt])[0]   # noqa: E731
     raw = one("limit", str(LIMIT_DEFAULT))
@@ -118,8 +138,9 @@ def parse(qs: dict, filters: Iterable[str] = ()) -> dict:
     if limit < 1:
         raise ValueError("limit must be >= 1")
     sort = one("sort", SORT_DEFAULT)
-    if sort not in SORTS:
-        raise ValueError("sort must be one of %s" % ", ".join(SORTS))
+    sorts = tuple(sorts)
+    if sort not in sorts:
+        raise ValueError("sort must be one of %s for this list" % ", ".join(sorts))
     flt = {k: one(k) for k in filters if one(k) not in (None, "")}
     return {"limit": min(limit, LIMIT_MAX), "sort": sort, "cursor": one("cursor") or None,
             "q": (one("q") or "").strip(), "filters": flt}
