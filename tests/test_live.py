@@ -56,8 +56,9 @@ def test_list_page_and_job(studio):
     assert json.loads(_get(base + "/api/live/abc123")[2])["kind"] == "edit.autocut"
     for path in ("/live", "/live/abc123"):
         st, h, body = _get(base + path)
-        assert st == 200 and b"EventSource" in body and b"/ui.js" in body
+        assert st == 200 and b"/live.js" in body and b"/ui.js" in body
     assert _get(base + "/ui.js")[0] == 200 and _get(base + "/theme.css")[0] == 200
+    assert b"EventSource" in _get(base + "/live.js")[2]
 
 
 def test_sse_streams_until_done_and_resumes(studio):
@@ -142,8 +143,62 @@ def test_theme_tokens_cover_live_page():
     here = os.path.join(os.path.dirname(__file__), "..", "dabwayo", "studio")
     theme = open(os.path.join(here, "theme.css"), encoding="utf-8").read()
     defined = set(re.findall(r"(--[\w-]+)\s*:", theme))
-    for name in ("live.html", "ui.js"):
+    for name in ("live.html", "live.js", "ui.js"):
         src = open(os.path.join(here, name), encoding="utf-8").read()
         assert not re.findall(r"#[0-9a-fA-F]{3,6}\b(?![\w-])", re.sub(r"&#\d+;|'#'|\"#\"|'&#'", "", src)), name
         missing = set(re.findall(r"var\((--[\w-]+)", src)) - defined
         assert not missing, (name, missing)
+
+
+def _rerun_job(live_dir, job="abc123", status="done", kind="edit.autocut"):
+    d = _job(live_dir, job, EVENTS, status=status)
+    j = json.loads((d / "job.json").read_text())
+    (d / "job.json").write_text(json.dumps(dict(j, kind=kind)))
+    (d / "autocut.report.json").write_text(json.dumps({"source": "/x/src.mp4", "duration_src": 10.0}))
+    return d
+
+
+@pytest.mark.parametrize("shots,status,kind,cmd,want", [
+    ([[0, 2], [2, 3.5], [6, 9]], "done", "edit.autocut", True, 202),     # 맞닿은 구간은 이어서 넘김
+    ([[0, 2], [1.5, 3]], "done", "edit.autocut", True, 400),              # 겹침
+    ([[0, 12]], "done", "edit.autocut", True, 400),                       # 원본보다 김
+    ([], "done", "edit.autocut", True, 400),                              # 빈 목록
+    ([[0, "2"]], "done", "edit.autocut", True, 400),                      # 숫자 아님
+    ([[0, 2]], "running", "edit.autocut", True, 409),                     # 끝난 작업만
+    ([[0, 2]], "done", "speech.tts", True, 409),                          # 자동 컷만
+    ([[0, 2]], "done", "edit.autocut", False, 501),                       # 런처가 명령을 안 주면 꺼짐
+])
+def test_rerun_validates_and_hands_ids_to_runner(studio, tmp_path, monkeypatch, shots, status, kind, cmd, want):
+    """다시 만들기: 다봐요는 작업 id·고친 shots·새 id 만 계약 실행기에 넘긴다(원본 경로는 넘기지 않음)."""
+    base, live_dir = studio
+    _rerun_job(live_dir, status=status, kind=kind)
+    argv_file = tmp_path / "argv.json"
+    fake = tmp_path / "fake_runner.py"
+    fake.write_text("import json,sys; json.dump(sys.argv[1:], open(%r,'w')); print(json.dumps({'ok': True}))" % str(argv_file))
+    if cmd:
+        monkeypatch.setenv("DABWAYO_LIVE_RERUN_CMD", json.dumps([__import__("sys").executable, str(fake), "run"]))
+    else:
+        monkeypatch.delenv("DABWAYO_LIVE_RERUN_CMD", raising=False)
+    req = urllib.request.Request(base + "/api/live/abc123/rerun", data=json.dumps({"shots": shots}).encode(),
+                                 headers={"Content-Type": "application/json"}, method="POST")
+    try:
+        with urllib.request.urlopen(req, timeout=10) as r:
+            st, body = r.status, json.loads(r.read())
+    except urllib.error.HTTPError as e:
+        st, body = e.code, json.loads(e.read())
+    assert st == want, body
+    if want != 202:
+        return
+    new = body["job_id"]
+    assert body["href"] == "/live/" + new and body["out_duration"] == 6.5
+    for _ in range(100):
+        rs = json.loads(_get(base + "/api/live/rerun/" + new)[2])
+        if rs["state"] == "exited":
+            break
+        time.sleep(0.05)
+    assert rs["state"] == "exited" and rs["rc"] == 0 and "error" not in rs
+    argv = json.loads(argv_file.read_text())
+    assert argv == ["run", "edit.autocut", "--from-job", "abc123", "--shots", "0-3.5,6-9", "--job-id", new,
+                    "--requester", "dabwayo-studio"]
+    assert "/x/src.mp4" not in " ".join(argv)
+    assert _get(base + "/api/live/rerun/ffffff")[0] == 404

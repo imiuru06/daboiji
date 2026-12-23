@@ -95,6 +95,18 @@ def _live_job(h, m, body):
     return 200, live.read_job(d), None
 
 
+@route("GET", r"/api/live/rerun/([0-9a-f]{6,32})")
+def _live_rerun_status(h, m, body):
+    status, payload = live.rerun_status(m.group(1))
+    return status, payload, None
+
+
+@route("POST", r"/api/live/([0-9a-f]{6,32})/rerun")
+def _live_rerun(h, m, body):
+    status, payload = live.rerun(m.group(1), body)
+    return status, payload, None
+
+
 @route("POST", r"/api/live/([0-9a-f]{6,32})/cancel")
 def _live_cancel(h, m, body):
     status, payload = live.cancel(m.group(1))

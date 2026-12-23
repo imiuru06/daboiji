@@ -10,14 +10,19 @@
 쓰는 쪽은 엔진과 무관하다(AIStack host/lib/media_progress.py 가 기준 구현) — 어떤 엔진이든 같은 화면.
 
 값은 환경변수(런처가 설정): DABWAYO_LIVE_DIR(없으면 기능 꺼짐), DABWAYO_LIVE_POLL_S(0.5),
-DABWAYO_LIVE_STALE_S(900, 이만큼 갱신 없으면 stale 로 흐름을 닫음), DABWAYO_LIVE_MAX_S(3600).
-경계: 읽기 + cancel.req 한 파일 쓰기만. 작업을 새로 실행하지 않는다.
+DABWAYO_LIVE_STALE_S(900, 이만큼 갱신 없으면 stale 로 흐름을 닫음), DABWAYO_LIVE_MAX_S(3600),
+DABWAYO_LIVE_RERUN_CMD(JSON argv, 없으면 「다시 만들기」 꺼짐 — 아래 rerun).
+경계: 읽기 + cancel.req 한 파일 쓰기. 「다시 만들기」는 작업을 직접 돌리지 않고, 런처가 준 계약 실행기 명령에
+작업 id·고친 shots·새 id 만 넘긴다(원본 경로는 실행기가 끝난 작업의 보고서에서 찾는다 — 다봐요는 경로를 모른다).
 """
 from __future__ import annotations
 
 import json
 import os
 import re
+import secrets
+import subprocess
+import threading
 import time
 
 JOB_RX = re.compile(r"^[0-9a-f]{6,32}$")
@@ -146,3 +151,105 @@ def sse_chunks(d, after=0, should_stop=None):
             last_ping = time.time()
             yield b": keepalive\n\n"
         time.sleep(poll)
+
+
+# ── 사람 개입: 고친 shots 로 다시 만들기 ─────────────────────────────
+RERUN_KINDS = ("edit.autocut",)
+RERUN_MAX_SHOTS = 500
+RERUN_MAX_RUNNING = 2
+_reruns = {}                 # 새 job_id → {"state": starting|exited, "rc", "out"} — 작업 폴더가 생기기 전 화면이 묻는다
+_rerun_lock = threading.Lock()
+
+
+def rerun_cmd():
+    try:
+        cmd = json.loads(os.environ.get("DABWAYO_LIVE_RERUN_CMD") or "null")
+    except ValueError:
+        return None
+    return cmd if isinstance(cmd, list) and cmd and all(isinstance(x, str) for x in cmd) else None
+
+
+def clean_shots(shots, limit=None):
+    """[[s,e],…] → 정렬·맞닿은 구간 이음. 겹침·음수·빈 구간·너무 많음은 ValueError."""
+    if not isinstance(shots, list) or not 0 < len(shots) <= RERUN_MAX_SHOTS:
+        raise ValueError("shots 는 1~%d개 [s,e] 목록" % RERUN_MAX_SHOTS)
+    out = []
+    for p in sorted(shots, key=lambda x: x[0] if isinstance(x, (list, tuple)) and x else 0):
+        if not (isinstance(p, (list, tuple)) and len(p) == 2 and all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in p)):
+            raise ValueError("shots 항목은 [s,e] 숫자 둘")
+        s, e = round(float(p[0]), 3), round(float(p[1]), 3)
+        if s < 0 or e - s < 0.05 or (limit and e > limit + 0.05):
+            raise ValueError("구간이 잘못됨: %s–%s" % (s, e))
+        if out and s < out[-1][1] - 1e-3:
+            raise ValueError("구간이 겹침: %s–%s" % (s, e))
+        if out and s <= out[-1][1] + 1e-3:
+            out[-1][1] = max(out[-1][1], e)
+        else:
+            out.append([s, e])
+    return out
+
+
+def _src_duration(d):
+    for n in sorted(os.listdir(d)):
+        if n.endswith(".report.json"):
+            try:
+                with open(os.path.join(d, n), encoding="utf-8") as f:
+                    v = json.load(f).get("duration_src")
+                return float(v) if v else None
+            except (OSError, ValueError, TypeError):
+                return None
+    return None
+
+
+def rerun(job, body):
+    """끝난 작업의 shots 를 사람이 고쳐 같은 계약으로 새 작업을 띄운다. 돌려줌 (status, payload)."""
+    d = job_dir(job)
+    if not d:
+        return 404, {"error": "unknown job"}
+    cmd = rerun_cmd()
+    if not cmd:
+        return 501, {"error": "다시 만들기 꺼짐(DABWAYO_LIVE_RERUN_CMD 없음)"}
+    j = read_job(d)
+    if j.get("kind") not in RERUN_KINDS or j.get("status") != "done":
+        return 409, {"error": "끝난 %s 작업만 다시 만들 수 있음" % "·".join(RERUN_KINDS)}
+    try:
+        shots = clean_shots((body or {}).get("shots"), _src_duration(d))
+    except ValueError as e:
+        return 400, {"error": str(e)}
+    with _rerun_lock:
+        if sum(1 for r in _reruns.values() if r["state"] == "starting") >= RERUN_MAX_RUNNING:
+            return 429, {"error": "다시 만들기가 이미 %d개 도는 중" % RERUN_MAX_RUNNING}
+        new = secrets.token_hex(6)
+        _reruns[new] = {"state": "starting", "rc": None, "out": "", "from": job}
+    argv = cmd + [j["kind"], "--from-job", job, "--shots", ",".join("%g-%g" % (s, e) for s, e in shots),
+                  "--job-id", new, "--requester", "dabwayo-studio"]
+    try:
+        p = subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                             start_new_session=True)
+    except OSError as e:
+        _reruns[new].update(state="exited", rc=-1, out=str(e)[:300])
+        return 500, {"error": "실행기를 못 띄움: %s" % e}
+
+    def _wait():
+        out = p.communicate()[0] or b""
+        with _rerun_lock:
+            _reruns[new].update(state="exited", rc=p.returncode, out=out[-2000:].decode("utf-8", "replace"))
+    threading.Thread(target=_wait, daemon=True).start()
+    return 202, {"ok": True, "job_id": new, "href": "/live/" + new, "shots": len(shots),
+                 "out_duration": round(sum(e - s for s, e in shots), 3)}
+
+
+def rerun_status(new):
+    with _rerun_lock:
+        r = dict(_reruns.get(new) or {})
+    if not r:
+        return 404, {"error": "unknown rerun"}
+    if r["state"] == "exited" and r["rc"] not in (0, None):
+        msg = r["out"].strip().splitlines()[-1:] or [""]
+        try:
+            msg = [json.loads(msg[0]).get("error") or msg[0]]
+        except ValueError:
+            pass
+        r["error"] = msg[0][:300]
+    r.pop("out", None)
+    return 200, r

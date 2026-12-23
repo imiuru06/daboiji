@@ -148,6 +148,9 @@ input:focus,select:focus,textarea:focus,.btn:focus-visible,.card:focus-visible{ 
   --tl-take:color-mix(in srgb, var(--accent) 55%, transparent);
   --tl-wave:var(--fg-muted); --tl-audio:color-mix(in srgb, var(--good) 30%, var(--surface)); --tl-audio-edge:color-mix(in srgb, var(--good) 65%, var(--surface));
   --tl-head:var(--warn);
+  /* 1260 S1b: 지금 조각의 원본↔결과 짝(같은 색 = 「지금」, 재생 헤드와 같은 계열), 사람이 고친 곳 */
+  --tl-pair:var(--warn); --tl-pair-weak:color-mix(in srgb, var(--warn) 20%, transparent);
+  --tl-add:color-mix(in srgb, var(--good) 22%, transparent); --tl-del:color-mix(in srgb, var(--danger) 26%, transparent);
 }
 
 /* 앱 바 + 이동 탭(좁으면 아래 고정) — 활성 탭은 밑줄 하나 */
@@ -244,6 +247,44 @@ input:focus,select:focus,textarea:focus,.btn:focus-visible,.card:focus-visible{ 
 .tl-ghost{ position:absolute; top:2px; bottom:2px; border:1px dashed var(--line-strong); border-radius:var(--r-xs); animation:fadein var(--dur) var(--ease); }
 .tl-ghost.on{ border-style:solid; border-color:var(--st-running); }
 .tl-note{ position:absolute; right:6px; top:50%; transform:translateY(-50%); font:10px var(--mono); color:var(--fg-faint); }
+
+/* 1260 S1b — 확대·가로 스크롤 타임라인(두 트랙 같은 배율 --z), 트랙 머리는 왼쪽에 붙어 있음 */
+.tl-tools{ display:flex; align-items:center; gap:4px; margin-bottom:var(--space-1); }
+.tl-tools .z{ min-width:34px; text-align:center; font-size:var(--t-xs); color:var(--fg-muted); }
+.tl-tools #follow{ margin-left:auto; }
+.tlbox{ position:relative; --z:1; }
+.tl-scroll{ overflow-x:auto; overflow-y:hidden; overscroll-behavior-x:contain; scrollbar-width:thin; }
+.tl-inner{ width:calc(40px + (100% - 40px) * var(--z)); min-width:100%; }
+.tl-scroll .tl-row > b{ position:sticky; left:0; z-index:6; background:var(--tl-bg); }
+.tl-clip.bar{ background:var(--tl-clip-edge); }
+.tl-clip.bar img{ display:none; }
+/* 지금 조각: 원본 구간 칠함 + 결과 조각 테두리 + 두 트랙을 잇는 띠 */
+.tl-pair{ position:absolute; top:0; bottom:0; z-index:2; background:var(--tl-pair-weak); border-left:1px solid var(--tl-pair); border-right:1px solid var(--tl-pair);
+  animation:fadein var(--dur) var(--ease); }
+.tl-clip.pairon,.tl-ghost.pairon{ outline:2px solid var(--tl-pair); outline-offset:-2px; }
+.tl-link{ position:absolute; inset:0; width:100%; height:100%; pointer-events:none; z-index:7; overflow:visible; }
+.tl-link .band{ fill:var(--tl-pair-weak); }
+.tl-link .edge{ fill:none; stroke:var(--tl-pair); stroke-width:1; opacity:.85; }
+/* 사람 개입(끝난 뒤): 남길 구간 밑줄, 되살린 곳·뺀 곳, 고른 구간과 경계 손잡이 */
+.tlbox.editing #srcLane{ height:52px; cursor:pointer; }
+.tlbox.editing #v1 .tl-clip{ cursor:pointer; }
+.ed-keep{ position:absolute; bottom:0; height:4px; z-index:3; background:var(--accent); }
+.ed-add{ position:absolute; top:0; bottom:0; z-index:3; background:var(--tl-add); border-bottom:4px solid var(--good); }
+.ed-del{ position:absolute; top:0; bottom:0; z-index:3; background:var(--tl-del); }
+.ed-sel{ position:absolute; top:0; bottom:0; z-index:4; outline:2px solid var(--fg); outline-offset:-2px; pointer-events:none; }
+.ed-sel.gap{ outline-style:dashed; }
+.ed-grip{ position:absolute; top:0; bottom:0; width:28px; margin-left:-14px; z-index:5; cursor:ew-resize; touch-action:none; }
+.ed-grip::before{ content:""; position:absolute; left:12px; top:6px; bottom:6px; width:4px; border-radius:var(--r-xs); background:var(--fg); }
+.ed-grip.on::before,.ed-grip:focus-visible::before{ background:var(--tl-pair); }
+.ed-grip:focus-visible{ outline:none; }
+.editbar{ border-top:var(--hair); margin-top:var(--space-2); padding-top:var(--space-2); font-size:var(--t-sm); }
+.editbar .sel{ color:var(--fg-muted); margin-bottom:var(--space-1); }
+.editbar .row2{ display:flex; flex-wrap:wrap; align-items:center; gap:var(--space-2); }
+.editbar .row2 .mono{ font-size:var(--t-xs); color:var(--fg-muted); }
+.editbar .spacer{ flex:1; }
+.ai-step.pick{ cursor:pointer; -webkit-tap-highlight-color:transparent; }
+.tlbox,.editbar{ -webkit-tap-highlight-color:transparent; }
+.ai-step.flip{ border-left:2px solid var(--tl-pair); padding-left:4px; }
 
 /* 샷 상태 — 촘촘한 칸(번호), 렌더 대기열처럼 */
 .shotboard{ display:grid; grid-template-columns:repeat(auto-fill,minmax(26px,1fr)); gap:2px; margin-top:var(--space-2); }
