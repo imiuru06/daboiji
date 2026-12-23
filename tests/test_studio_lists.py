@@ -431,6 +431,12 @@ def test_ia3_review_fixes_static():
     assert "openPicker" in sh and "data-attr" in sh and sh.index('id="attachAid"') > sh.index('class="adv"')
     for n in ("sheets.html", "board.html", "library.html", "dashboard.html"):
         assert not _re.search(r"font-weight:\s*[6-9]\d\d", rd(n)), n
+    # IA-6: 공용 .btn 은 채움 없음(테두리), /p 작업 칸은 사람 말, 편집기 결과물 고르기는 id 가 아닌 이름·썸네일
+    th = rd("theme.css"); btn = th[th.index(".btn{"):th.index("}", th.index(".btn{"))]
+    assert "background:transparent" in btn and "var(--accent-fg)" not in btn
+    assert 'A.say("action", j.kind)' in rd("projects.html") and 'A.say("status", j.status)' in rd("projects.html")
+    ix, sj = rd("index.html"), rd("studio.js")
+    assert '<select id="mediaSel">' not in ix and 'id="mediaPick"' in ix and "a.id.slice(0,12)" not in sj and "mediaName(a)" in sj
 
 
 def test_ia4_render_registers_one_project_asset(tmp_path):

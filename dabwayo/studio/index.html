@@ -47,7 +47,9 @@
         <div class="sec-title">영상·이미지</div>
         <div class="card">
           <label>라이브러리의 결과물</label>
-          <select id="mediaSel"></select>
+          <input type="hidden" id="mediaSel">
+          <div id="mediaPick" class="mpick" role="listbox" aria-label="라이브러리의 결과물"><p class="hint">불러오는 중</p></div>
+          <button class="btn sm ghost hide" id="mediaMore" type="button" onclick="drawMedia(MEDIA_SHOWN+24)">더 보기</button>
           <div class="row" style="margin-top:8px">
             <div><label>시작(s)</label><input id="medStart" type="number" step="0.1" value="0"></div>
             <div><label>길이(s)</label><input id="medDur" type="number" step="0.1" value="5"></div>

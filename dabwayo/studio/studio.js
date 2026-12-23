@@ -361,11 +361,31 @@ async function loadAssets(){
     const {assets}=await api('GET','/api/assets');
     const media=(assets||[]).filter(a=>a.kind==='video'||a.kind==='image');
     ASSETS={};media.forEach(a=>ASSETS[a.id]=a);
-    $('#mediaSel').innerHTML = media.length
-      ? media.map(a=>{const d=(a.media&&a.media.duration)?' · '+a.media.duration+'s':'';
-          return `<option value="${escH(a.id)}">${a.kind==='video'?'영상':'이미지'} · ${escH(a.id.slice(0,12))} · ${escH(a.role||'')}${d}</option>`;}).join('')
-      : '<option value="">등록된 미디어 없음 — 먼저 발행/업로드</option>';
-  }catch(e){$('#mediaSel').innerHTML='<option value="">에셋을 불러올 수 없음</option>';}
+    MEDIA=media.slice().sort((a,b)=>String(b.created||'').localeCompare(String(a.created||'')));
+    if(!ASSETS[$('#mediaSel').value])$('#mediaSel').value=MEDIA.length?MEDIA[0].id:'';
+    drawMedia(Math.max(MEDIA_SHOWN,24));
+  }catch(e){MEDIA=[];$('#mediaSel').value='';$('#mediaMore').classList.add('hide');
+    $('#mediaPick').innerHTML='<p class="hint">라이브러리를 불러올 수 없습니다 — 「다시 읽기」</p>';}
+}
+/* 항목 1260 IA-6: 결과물은 id 대신 썸네일·이름·종류로 고른다(id 는 작게) */
+let MEDIA=[],MEDIA_SHOWN=0;
+const ROLE_KO={raw:'원본',edited:'편집본',render:'렌더',final:'완성본',upload:'올린 파일',dewatermarked:'워터마크 지움',broll:'B롤',reference:'기준 이미지',expression:'표정',qc_frame:'점검 프레임',other:'기타'};
+function mediaName(a){const p=String(a.path||a.uri||'');return p.split('/').pop()||a.id;}
+function drawMedia(n){
+  const box=$('#mediaPick');
+  if(!MEDIA.length){box.innerHTML='<p class="hint">라이브러리에 영상·이미지가 아직 없습니다 — 업로드하거나 작업 결과가 생기면 여기에 보입니다.</p>';
+    $('#mediaMore').classList.add('hide');MEDIA_SHOWN=0;return;}
+  MEDIA_SHOWN=Math.min(n,MEDIA.length);const sel=$('#mediaSel').value;
+  box.innerHTML=MEDIA.slice(0,MEDIA_SHOWN).map(a=>{
+    const f='/api/assets/'+encodeURIComponent(a.id)+'/file',v=a.kind==='video';
+    const d=(a.media&&a.media.duration)?' · '+(+a.media.duration).toFixed(1)+'초':'';
+    const r=Object.prototype.hasOwnProperty.call(ROLE_KO,a.role)?ROLE_KO[a.role]:(a.role||'');
+    const th=v?`<video muted playsinline preload="metadata" src="${f}#t=0.5"></video>`:`<img loading="lazy" alt="" src="${f}">`;
+    return `<button type="button" class="mp" role="option" aria-selected="${a.id===sel}" data-id="${escH(a.id)}"><span class="th">${th}</span>`+
+      `<span class="mt"><b>${escH(mediaName(a))}</b><small>${v?'영상':'이미지'}${escH(d)}${r?' · '+escH(r):''} <span class="mono faint">${escH(a.id)}</span></small></span></button>`;}).join('');
+  box.querySelectorAll('.mp').forEach(b=>b.onclick=()=>{$('#mediaSel').value=b.dataset.id;
+    box.querySelectorAll('.mp').forEach(x=>x.setAttribute('aria-selected',String(x===b)));});
+  $('#mediaMore').classList.toggle('hide',MEDIA_SHOWN>=MEDIA.length);
 }
 async function addMedia(){
   if(!PID){toast('프로젝트를 먼저 선택하세요');return;}
@@ -374,7 +394,7 @@ async function addMedia(){
   const start=parseFloat($('#medStart').value)||0;
   const duration=parseFloat($('#medDur').value)||(a.media&&a.media.duration)||5;
   await api('POST','/api/projects/'+PID+'/media',{path:a.path,kind:a.kind,start,duration,fit:'cover'});
-  await loadProject();toast('미디어 추가: '+a.id.slice(0,8));
+  await loadProject();toast('미디어 추가: '+mediaName(a));
 }
 async function saveSpec(){
   try{const spec=JSON.parse($('#rawspec').value);await api('PUT','/api/projects/'+PID,{spec});
