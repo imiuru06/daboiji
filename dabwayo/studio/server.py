@@ -15,6 +15,7 @@ import base64
 import json
 import os
 import re
+import threading
 import traceback
 import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -602,18 +603,24 @@ def _render(h, m, body):
     return 200, r, None
 
 
+_RENDER_REG_LOCK = threading.Lock()
+
+
 def _register_render(pid, path):
-    """같은 파일을 다시 렌더하면 같은 자산을 갱신한다(중복 자산 없음). 구간 미리보기는 등록하지 않는다."""
+    """같은 파일을 다시 렌더하면 같은 자산을 갱신한다(중복 자산 없음). 구간 미리보기는 등록하지 않는다.
+    서버는 스레드로 요청을 받으므로 찾기→쓰기는 잠금 안에서 한다(프로브는 밖에서, 디코드가 길다)."""
     from .. import assets
-    rec = assets.find_by_path(path)
-    if rec is None:
-        return assets.register(path, kind="video", role="render",
-                               source={"action": "render", "project_id": pid}, projects=[pid])
-    rec["media"] = assets.probe_media(path)
-    rec.setdefault("source", {}).setdefault("project_id", pid)
-    if pid not in rec.setdefault("projects", []):
-        rec["projects"].append(pid)
-    return assets._write(rec)
+    media = assets.probe_media(path)
+    with _RENDER_REG_LOCK:
+        rec = assets.find_by_path(path)
+        if rec is None:
+            rec = assets.register(path, kind="video", role="render", probe=False,
+                                  source={"action": "render", "project_id": pid}, projects=[pid])
+        rec["media"] = media
+        rec.setdefault("source", {}).setdefault("project_id", pid)
+        if pid not in rec.setdefault("projects", []):
+            rec["projects"].append(pid)
+        return assets._write(rec)
 
 
 @route("POST", r"/api/projects/([0-9a-f]+)/render_range")

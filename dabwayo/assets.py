@@ -26,7 +26,7 @@ from typing import Optional
 from .service import STORE
 
 KINDS = ("video", "image", "audio")
-ROLES = ("raw", "dewatermarked", "edited", "broll", "final", "upload", "other")
+ROLES = ("raw", "dewatermarked", "edited", "broll", "final", "render", "upload", "other")
 
 
 # -- paths -----------------------------------------------------------------

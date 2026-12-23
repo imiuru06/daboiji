@@ -438,3 +438,11 @@ def test_ia4_render_registers_one_project_asset(tmp_path):
     b = S._register_render("abc123", str(f))
     assert a["id"] == b["id"] and b["role"] == "render"
     assert b["projects"] == ["abc123"] and b["source"]["project_id"] == "abc123"
+    # 동시 첫 렌더 두 번도 자산 하나(스레드 서버, 찾기→쓰기 잠금)
+    import threading as _t
+    g = tmp_path / "def456.mp4"
+    g.write_bytes(b"\x00" * 16)
+    ts = [_t.Thread(target=S._register_render, args=("def456", str(g))) for _ in range(4)]
+    [t.start() for t in ts]; [t.join() for t in ts]
+    from dabwayo import assets as _A
+    assert sum(1 for r in _A.list_assets() if r.get("path") == str(g)) == 1

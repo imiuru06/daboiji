@@ -44,7 +44,7 @@ $DABWAYO_OUTPUT/              # 렌더/프리뷰 바이너리 (mp4, png) — Stu
 {
   "id": "ast_ab12cd34ef",
   "kind": "video",                   // video | image | audio
-  "role": "raw",                     // raw|dewatermarked|edited|broll|final|upload|other
+  "role": "raw",                     // raw|dewatermarked|edited|broll|final|render|upload|other
   "path": "/abs/path/clip.mp4",      // 바이너리 위치
   "source": {                        // 출처(provenance)
     "action": "generate",            // generate|dewatermark|render|compose|upload
