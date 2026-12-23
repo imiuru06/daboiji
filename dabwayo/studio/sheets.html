@@ -34,10 +34,8 @@
   .dropzone{ border:1.5px dashed transparent; border-radius:var(--radius-sm); padding:4px; transition:.12s; }
   .dropzone.dragover{ border-color:var(--accent); background:var(--accent-weak); }
   .refwrap{ position:relative; display:inline-block; }
-  .refwrap .refx{ position:absolute; top:2px; right:2px; width:20px; height:20px; line-height:18px;
-    padding:0; border:none; border-radius:50%; background:var(--fg); color:var(--bg); font-size:12px;
-    cursor:pointer; opacity:0; transition:.12s; }
-  .refwrap:hover .refx{ opacity:1; }
+  .refwrap .refx{ position:absolute; top:2px; right:2px; padding:1px 6px; border:var(--hair); border-radius:var(--r-xs);
+    background:color-mix(in srgb, var(--bg) 82%, transparent); color:var(--fg); font-size:var(--t-xs); cursor:pointer; }
   .vrow{ display:flex; align-items:center; justify-content:space-between; gap:8px; }
   .vdel,.refdel{ color:var(--danger); }
   .danger-zone{ margin-top:18px; padding-top:12px; border-top:1px solid var(--line); }
@@ -45,6 +43,23 @@
   .card .thumb{ height:auto; } .card .cap .nm{ font-weight:500; }
   .section-label{ text-transform:none; letter-spacing:0; font-weight:500; } .panel__head h2{ font-weight:500; }
   .pill{ font-weight:500; text-transform:none; letter-spacing:0; }
+  /* IA-5: 고르는 칸·라이브러리 고르기·접힌 고급 칸 */
+  .vform{ display:grid; gap:8px; margin-top:8px; }
+  .picks{ flex-wrap:wrap; gap:8px; } .pick{ display:flex; align-items:center; gap:6px; font-size:var(--t-sm); color:var(--fg-muted); }
+  .pick select{ width:auto; }
+  .adv{ margin:8px 0; font-size:var(--t-sm); } .adv summary{ cursor:pointer; color:var(--fg-muted); }
+  .adv .row,.adv input{ margin-top:6px; }
+  .pickgrid{ display:grid; grid-template-columns:repeat(auto-fill,minmax(76px,1fr)); gap:6px; margin:8px 0; }
+  .picktile{ padding:0; border:var(--hair); border-radius:var(--r-s); background:var(--inset); aspect-ratio:1/1; overflow:hidden; cursor:pointer; }
+  .picktile img{ width:100%; height:100%; object-fit:cover; display:block; }
+  .picktile:hover,.picktile:focus-visible{ outline:2px solid var(--accent); outline-offset:-2px; }
+  /* IA-5: 채움 파란 버튼·큰 둥근 판 없음 — 편집기·/live 와 같은 테두리 버튼 */
+  .btn{ background:transparent; color:var(--accent); border-color:color-mix(in srgb, var(--accent) 55%, transparent); font-weight:500; border-radius:var(--r-s); }
+  .btn:hover{ background:var(--accent-weak); filter:none; }
+  .btn--ghost{ color:var(--fg); border-color:var(--line-strong); }
+  .btn--ghost:hover{ background:var(--surface-2); }
+  .panel{ border-radius:var(--r-s); }
+  .btn.vdel,.btn.refdel{ color:var(--danger); }
 </style>
 </head>
 <body data-tab="library">
@@ -55,8 +70,8 @@
         <div class="panel__head"><h2>캐릭터</h2><span class="count" id="charN"></span></div>
         <div class="cards" id="charCards"><span class="empty-state">불러오는 중…</span></div>
         <div class="row" style="margin-top:14px">
-          <input class="grow" id="charName" placeholder="이름 (예: Mina)">
-          <input class="grow" id="charDesc" placeholder="설명 (예: late-20s, dark bob, calm)">
+          <input class="grow" id="charName" placeholder="이름 (예: 미나)">
+          <input class="grow" id="charDesc" placeholder="생김새 (예: 20대 후반, 짧은 단발, 차분함)">
           <button class="btn" onclick="createRef('character')">캐릭터 추가</button>
         </div>
       </section>
@@ -64,8 +79,8 @@
         <div class="panel__head"><h2>환경</h2><span class="count" id="envN"></span></div>
         <div class="cards" id="envCards"><span class="empty-state">불러오는 중…</span></div>
         <div class="row" style="margin-top:14px">
-          <input class="grow" id="envName" placeholder="이름 (예: City apartment)">
-          <input class="grow" id="envDesc" placeholder="설명 (예: high-rise, big windows)">
+          <input class="grow" id="envName" placeholder="이름 (예: 도시 아파트)">
+          <input class="grow" id="envDesc" placeholder="모습 (예: 고층, 큰 창)">
           <button class="btn" onclick="createRef('environment')">환경 추가</button>
         </div>
       </section>
@@ -131,17 +146,54 @@ function createRef(kind){
       document.getElementById(kind==="character"?"charDesc":"envDesc").value=""; renderRefs(kind).then(function(){ if(PROJECT) renderStoryboard(); }); });
 }
 
+/* 항목 1260 IA-5: 변형 속성은 고르는 칸으로. 화면은 사람 말, 저장 값은 생성 프롬프트용 영어 그대로. */
+var ATTRS = {
+  time_of_day: {label:"시간", opts:[["dawn","새벽"],["morning","아침"],["day","낮"],["dusk","해질녘"],["night","밤"]]},
+  lighting:    {label:"빛", opts:[["natural light","자연광"],["soft indoor light","부드러운 실내등"],["backlight","역광"],["neon","네온"],["candlelight","촛불"]]},
+  mood:        {label:"분위기", opts:[["calm","차분함"],["warm","따뜻함"],["tense","긴장"],["lonely","쓸쓸함"],["playful","장난스러움"]]}
+};
+var ATTR_KEYS = {kind:"종류", time_of_day:"시간", lighting:"빛", mood:"분위기", focus:"초점"};
+function attrText(k, v){ var a=ATTRS[k], o=a && a.opts.filter(function(x){return x[0]===v;})[0]; return (ATTR_KEYS[k]||k)+" "+(o?o[1]:v); }
+function attrSelects(){
+  return Object.keys(ATTRS).map(function(k){ var a=ATTRS[k];
+    return '<label class="pick">'+a.label+' <select data-attr="'+k+'"><option value="">고르지 않음</option>'+
+      a.opts.map(function(o){return '<option value="'+esc(o[0])+'">'+esc(o[1])+'</option>';}).join("")+'</select></label>'; }).join("");
+}
+function openPicker(kind, id){
+  var box=document.getElementById("pick"); if(!box) return;
+  if(box.dataset.open==="1"){ box.dataset.open=""; box.innerHTML=""; return; }
+  box.dataset.open="1"; box.innerHTML='<p class="faint">불러오는 중…</p>';
+  var cursor=null;
+  function more(){
+    j("/api/assets?kind=image&sort=-created&limit=24"+(cursor?"&cursor="+encodeURIComponent(cursor):"")).then(function(d){
+      if(!cursor) box.innerHTML='<div class="pickgrid"></div>';
+      var g=box.querySelector(".pickgrid");
+      (d.items||[]).forEach(function(a){
+        var b=document.createElement("button"); b.type="button"; b.className="picktile"; b.title=a.name||a.id;
+        b.innerHTML='<img alt="" loading="lazy" src="/api/assets/'+encodeURIComponent(a.id)+'/file">';
+        b.onclick=function(){ attachAsset(kind, id, a.id); };
+        g.appendChild(b);
+      });
+      var old=box.querySelector(".pickmore"); if(old) old.remove();
+      cursor=d.next_cursor;
+      if(!(d.items||[]).length && !g.children.length) box.innerHTML='<p class="faint">라이브러리에 이미지가 아직 없습니다.</p>';
+      else if(cursor){ var m=document.createElement("button"); m.type="button"; m.className="btn btn--ghost btn--sm pickmore"; m.textContent="더 보기"; m.onclick=more; box.appendChild(m); }
+    }).catch(function(){ box.innerHTML='<p class="err">라이브러리를 읽지 못했습니다.</p>'; });
+  }
+  more();
+}
+
 function openDetail(kind, id){
   document.querySelectorAll(".card").forEach(function(c){ c.classList.toggle("sel", c.dataset.id===id); });
   j("/api/references/"+kind+"/"+id).then(function(res){
     var r = res.reference, d = document.getElementById("detail"); d.style.display="block";
     if (DEEP) APP.title(r.name || id);
     var isChar = kind==="character";
-    var baseimgs = (r.base_refs||[]).map(function(a){return '<span class="refwrap"><img src="/api/assets/'+a+'/file" alt=""><button class="refx" title="레퍼런스 제거" onclick="detachRef(\''+kind+'\',\''+r.id+'\',\''+a+'\')">✕</button></span>';}).join("") || '<span class="empty">비어있음</span>';
+    var baseimgs = (r.base_refs||[]).map(function(a){return '<span class="refwrap"><img src="/api/assets/'+a+'/file" alt=""><button class="refx" title="기준 이미지에서 빼기" onclick="detachRef(\''+kind+'\',\''+r.id+'\',\''+a+'\')">빼기</button></span>';}).join("") || '<span class="empty">비어있음</span>';
     var variants = (r.variants||[]).map(function(v){
       var attrs = ["kind","time_of_day","lighting","mood","focus"].filter(function(k){return v[k];})
-        .map(function(k){return '<span class="chip">'+esc(k)+': '+esc(v[k])+'</span>';}).join(" ");
-      var refimgs = (v.refs||[]).map(function(a){return '<span class="refwrap"><img src="/api/assets/'+a+'/file" alt=""><button class="refx" title="제거" onclick="detachRef(\''+kind+'\',\''+r.id+'\',\''+a+'\',\''+v.id+'\')">✕</button></span>';}).join("") || '<span class="empty"></span>';
+        .map(function(k){return '<span class="chip">'+esc(attrText(k, v[k]))+'</span>';}).join(" ");
+      var refimgs = (v.refs||[]).map(function(a){return '<span class="refwrap"><img src="/api/assets/'+a+'/file" alt=""><button class="refx" title="이 변형에서 빼기" onclick="detachRef(\''+kind+'\',\''+r.id+'\',\''+a+'\',\''+v.id+'\')">빼기</button></span>';}).join("") || '<span class="empty"></span>';
       return '<div class="variant"><div class="vrow"><div class="vh"></div>'+
              '<button class="btn--ghost btn vdel" title="변형 삭제" onclick="delVariant(\''+kind+'\',\''+r.id+'\',\''+v.id+'\')">삭제</button></div>'+
              '<div class="vf"></div>'+
@@ -149,25 +201,30 @@ function openDetail(kind, id){
              '<div class="refs">'+refimgs+'</div></div>';
     });
     d.innerHTML =
-      '<div class="panel__head"><h2></h2><span class="count mono">'+kind+' · '+r.id+'</span></div>'+
+      '<div class="panel__head"><h2></h2><span class="count mono">'+r.id+'</span></div>'+
       '<p class="muted" style="margin:0 0 14px"></p>'+
-      '<div class="section-label">기준 이미지 <span class="faint">— 이미지를 끌어다 놓아 추가</span></div>'+
+      '<div class="section-label">기준 이미지 <span class="faint">— 사진을 끌어다 놓거나 라이브러리에서 고르기</span></div>'+
       '<div class="refs dropzone" id="dz">'+baseimgs+'</div>'+
       '<div class="row" style="margin:14px 0 4px">'+
+        '<button class="btn btn--ghost" type="button" onclick="openPicker(\''+kind+'\',\''+r.id+'\')">라이브러리에서 고르기</button>'+
         '<button class="btn" id="genBtn" onclick="genSheet(\''+kind+'\',\''+r.id+'\')">'+
-          (isChar?'캐릭터 시트 생성 (front · profile)':'환경 시트 생성 (wide · detail)')+'</button>'+
-        '<input class="grow" id="attachAid" placeholder="레퍼런스 에셋 id (ast_…)">'+
-        '<button class="btn--ghost btn" onclick="attachRef(\''+kind+'\',\''+r.id+'\')">첨부</button>'+
+          (isChar?'캐릭터 시트 만들기(정면·옆모습)':'배경 시트 만들기(넓게·가까이)')+'</button>'+
       '</div>'+
+      '<div id="pick"></div>'+
+      '<details class="adv"><summary>고급 — 자산 id 로 붙이기</summary><div class="row">'+
+        '<input class="grow" id="attachAid" placeholder="ast_… (라이브러리 결과 화면의 id)">'+
+        '<button class="btn--ghost btn" onclick="attachRef(\''+kind+'\',\''+r.id+'\')">붙이기</button></div></details>'+
       '<div class="section-label" style="margin-top:16px">변형</div><div class="stack" id="vwrap" style="margin:8px 0"></div>'+
-      '<div class="row">'+
-        '<input class="grow" id="vLabel" placeholder="변형 라벨 (예: grey knit / dawn)">'+
-        '<input class="grow" id="vFrag" placeholder="prompt fragment (예: in a grey knit sweater)">'+
-        '<input class="grow" id="vAttr" placeholder="attrs json (예: {&quot;time_of_day&quot;:&quot;dawn&quot;})">'+
-        '<button class="btn" onclick="addVariant(\''+kind+'\',\''+r.id+'\')">변형 추가</button>'+
+      '<div class="vform">'+
+        '<input id="vLabel" placeholder="변형 이름 (예: 회색 니트, 새벽)">'+
+        '<input id="vFrag" placeholder="무엇이 다른가요 — 생성에 그대로 쓰입니다 (예: in a grey knit sweater)">'+
+        '<div class="row picks">'+attrSelects()+'</div>'+
+        '<details class="adv"><summary>고급 — 속성 JSON</summary>'+
+          '<input id="vAttr" placeholder="{&quot;focus&quot;:&quot;hands&quot;} — 위에서 고른 값보다 우선"></details>'+
+        '<div><button class="btn" onclick="addVariant(\''+kind+'\',\''+r.id+'\')">변형 추가</button></div>'+
       '</div>'+
       '<div class="row danger-zone">'+
-        '<button class="btn--ghost btn refdel" onclick="deleteRef(\''+kind+'\',\''+r.id+'\')">🗑 '+(isChar?'캐릭터':'환경')+' 삭제</button>'+
+        '<button class="btn--ghost btn refdel" onclick="deleteRef(\''+kind+'\',\''+r.id+'\')">'+(isChar?'캐릭터':'배경')+' 삭제</button>'+
       '</div>';
     d.querySelector("h2").textContent = r.name || r.id;
     d.querySelector("p.muted").textContent = r.description || "";
@@ -207,14 +264,19 @@ function dropFiles(kind, id, files){
 }
 function addVariant(kind,id){
   var label=document.getElementById("vLabel").value.trim(); if(!label) return;
-  var frag=document.getElementById("vFrag").value.trim(), raw=document.getElementById("vAttr").value.trim(), attrs=null;
-  if(raw){ try{ attrs=JSON.parse(raw); }catch(e){ alert("attrs json 형식이 올바르지 않아요."); return; } }
+  var frag=document.getElementById("vFrag").value.trim(), raw=document.getElementById("vAttr").value.trim(), attrs={};
+  document.querySelectorAll("select[data-attr]").forEach(function(sel){ if(sel.value) attrs[sel.dataset.attr]=sel.value; });
+  if(raw){ try{ var extra=JSON.parse(raw); if(!extra||typeof extra!=="object"||Array.isArray(extra)) throw 0; Object.assign(attrs, extra); }
+           catch(e){ alert("고급 속성은 {\"이름\":\"값\"} 모양이어야 해요."); return; } }
+  if(!Object.keys(attrs).length) attrs=null;
   j("/api/references/"+kind+"/"+id+"/variant",{method:"POST",headers:{"Content-Type":"application/json"},
     body:JSON.stringify({label:label,prompt_fragment:frag,attributes:attrs})})
     .then(function(){ openDetail(kind,id); renderRefs(kind); });
 }
 function attachRef(kind,id){
-  var aid=document.getElementById("attachAid").value.trim(); if(!aid) return;
+  var aid=document.getElementById("attachAid").value.trim(); if(aid) attachAsset(kind,id,aid);
+}
+function attachAsset(kind,id,aid){
   j("/api/references/"+kind+"/"+id+"/attach",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({asset_id:aid})})
     .then(function(){ openDetail(kind,id); renderRefs(kind); }).catch(function(){ alert("첨부 실패 — 에셋 id를 확인하세요."); });
 }

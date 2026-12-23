@@ -425,6 +425,10 @@ def test_ia3_review_fixes_static():
     rd = lambda n: open(os.path.join(d, n), encoding="utf-8").read()
     assert "projHint" not in rd("sheets.html")
     assert "section = a.dataset.s" not in rd("library.html")
+    # IA-5: 날 JSON·id 입력은 접힌 「고급」 칸 안에만, 겉에는 고르는 칸
+    sh = rd("sheets.html")
+    assert "attrs json" not in sh and "prompt fragment" not in sh and "🗑" not in sh
+    assert "openPicker" in sh and "data-attr" in sh and sh.index('id="attachAid"') > sh.index('class="adv"')
     for n in ("sheets.html", "board.html", "library.html", "dashboard.html"):
         assert not _re.search(r"font-weight:\s*[6-9]\d\d", rd(n)), n
 

@@ -31,6 +31,12 @@
   a{ color:var(--accent); }
   .section-label{ text-transform:none; letter-spacing:0; font-weight:500; } .panel__head h2{ font-weight:500; }
   .pill{ font-weight:500; text-transform:none; letter-spacing:0; }
+  /* IA-5: 채움 파란 버튼·큰 둥근 판 없음 — 편집기·/live 와 같은 테두리 버튼 */
+  .btn{ background:transparent; color:var(--accent); border-color:color-mix(in srgb, var(--accent) 55%, transparent); font-weight:500; border-radius:var(--r-s); }
+  .btn:hover{ background:var(--accent-weak); filter:none; }
+  .btn--ghost{ color:var(--fg); border-color:var(--line-strong); }
+  .btn--ghost:hover{ background:var(--surface-2); }
+  .panel{ border-radius:var(--r-s); }
 </style>
 </head>
 <body data-tab="library">
