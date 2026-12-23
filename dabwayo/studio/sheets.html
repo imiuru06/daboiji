@@ -3,8 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>다봐요 · Sheets</title>
+<title>다봐요 — 캐릭터·환경</title>
 <link rel="stylesheet" href="/theme.css">
+<link rel="stylesheet" href="/app.css">
 <style>
   .wrap{ max-width:1180px; margin:0 auto; padding:20px 18px 90px; }
   .grid{ display:grid; grid-template-columns:1fr 1fr; gap:16px; }
@@ -34,22 +35,15 @@
   .dropzone.dragover{ border-color:var(--accent); background:var(--accent-weak); }
   .refwrap{ position:relative; display:inline-block; }
   .refwrap .refx{ position:absolute; top:2px; right:2px; width:20px; height:20px; line-height:18px;
-    padding:0; border:none; border-radius:50%; background:rgba(0,0,0,.55); color:#fff; font-size:12px;
+    padding:0; border:none; border-radius:50%; background:var(--fg); color:var(--bg); font-size:12px;
     cursor:pointer; opacity:0; transition:.12s; }
   .refwrap:hover .refx{ opacity:1; }
   .vrow{ display:flex; align-items:center; justify-content:space-between; gap:8px; }
-  .vdel,.refdel{ color:#c0392b; }
-  .danger-zone{ margin-top:18px; padding-top:12px; border-top:1px solid var(--line, #e4e4ec); }
+  .vdel,.refdel{ color:var(--danger); }
+  .danger-zone{ margin-top:18px; padding-top:12px; border-top:1px solid var(--line); }
 </style>
 </head>
-<body>
-  <header class="app-header">
-    <span class="brand">다봐요</span><span class="tag">Sheets</span>
-    <span class="spacer"></span>
-    <span class="ctx" id="projHint"></span>
-    <a class="btn--ghost btn btn--sm" href="/board">스토리보드</a>
-    <button class="theme-btn" id="themeBtn" title="테마 전환" aria-label="테마 전환">◐</button>
-  </header>
+<body data-tab="library">
 
   <div class="wrap">
     <div class="grid">
@@ -88,21 +82,19 @@
     </section>
   </div>
 
+<script src="/shell.js"></script>
 <script>
-// theme toggle (prefers-color-scheme by default; toggle overrides + persists)
-(function(){
-  var saved = localStorage.getItem("dabwayo-theme");
-  if(saved) document.documentElement.setAttribute("data-theme", saved);
-  document.getElementById("themeBtn").onclick = function(){
-    var cur = document.documentElement.getAttribute("data-theme");
-    var next = cur === "dark" ? "light" : (cur === "light" ? "dark"
-      : (matchMedia("(prefers-color-scheme: dark)").matches ? "light" : "dark"));
-    document.documentElement.setAttribute("data-theme", next);
-    localStorage.setItem("dabwayo-theme", next);
-  };
-})();
 
-var PROJECT = new URLSearchParams(location.search).get("project") || "";
+/* 항목 1260 IA-3: 라이브러리 하위 화면. /library/<칸>/<id> = 그 하나의 상세, /p/<pid>/sheets = 프로젝트 캐스팅·스토리보드,
+   ?embed=1 = 편집기 겹침 창 안(셸 없음). 프로젝트는 주소가 정한다. */
+var DEEP = location.pathname.match(/^\/library\/(characters|environments|props)\/([A-Za-z0-9_]+)/);
+var DEEP_KIND = DEEP ? {characters:"character", environments:"environment", props:"prop"}[DEEP[1]] : null;
+var PM = location.pathname.match(/^\/p\/([0-9a-f]+)\/sheets/);
+var EMBED = new URLSearchParams(location.search).get("embed") === "1";
+var PROJECT = PM ? PM[1] : (new URLSearchParams(location.search).get("project") || "");
+if (!EMBED) APP.mount({ title: DEEP ? "" : (PROJECT ? "캐스팅·스토리보드" : "캐릭터·환경"),
+  back: DEEP ? "/library/" + DEEP[1] : (PROJECT ? "/p/" + PROJECT + "?tab=board" : "/library/characters") });
+if (DEEP) document.querySelector(".grid").style.display = "none";
 var LIB = {character:[], environment:[]};
 function j(url, opts){ return fetch(url, opts).then(function(r){ return r.ok ? r.json() : Promise.reject(r); }); }
 function esc(s){ return String(s==null?"":s).replace(/[&<>"]/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;"}[c];}); }
@@ -139,6 +131,7 @@ function openDetail(kind, id){
   document.querySelectorAll(".card").forEach(function(c){ c.classList.toggle("sel", c.dataset.id===id); });
   j("/api/references/"+kind+"/"+id).then(function(res){
     var r = res.reference, d = document.getElementById("detail"); d.style.display="block";
+    if (DEEP) APP.title(r.name || id);
     var isChar = kind==="character";
     var baseimgs = (r.base_refs||[]).map(function(a){return '<span class="refwrap"><img src="/api/assets/'+a+'/file" alt=""><button class="refx" title="레퍼런스 제거" onclick="detachRef(\''+kind+'\',\''+r.id+'\',\''+a+'\')">✕</button></span>';}).join("") || '<span class="empty">비어있음</span>';
     var variants = (r.variants||[]).map(function(v){
@@ -234,7 +227,8 @@ function delVariant(kind,id,vid){
 function deleteRef(kind,id){
   if(!confirm("이 "+(kind==="character"?"캐릭터":"환경")+"를 완전히 삭제할까요? (되돌릴 수 없어요)")) return;
   j("/api/references/"+kind+"/"+id,{method:"DELETE"})
-    .then(function(){ document.getElementById("detail").style.display="none"; renderRefs(kind); }).catch(function(){ alert("삭제 실패."); });
+    .then(function(){ if (DEEP) { location.replace("/library/" + DEEP[1]); return; }
+      document.getElementById("detail").style.display="none"; renderRefs(kind); }).catch(function(){ alert("삭제 실패."); });
 }
 function genSheet(kind,id){
   var b=document.getElementById("genBtn"); b.disabled=true; b.textContent="생성 중…";
@@ -340,7 +334,8 @@ function addShot(){
   sp.addEventListener("input", shotInput);
   sp.addEventListener("blur", function(){ setTimeout(closeAC, 120); });
 })();
-Promise.all([renderRefs("character"), renderRefs("environment")]).then(function(){ rebuildMentions(); renderStoryboard(); });
+Promise.all([renderRefs("character"), renderRefs("environment")]).then(function(){ rebuildMentions(); renderStoryboard();
+  if (DEEP) openDetail(DEEP_KIND, DEEP[2]); });
 </script>
 </body>
 </html>

@@ -91,6 +91,7 @@
           return '<li><div class="row-a"><span class="t"><b>' + h(x.caption || "샷 " + (i + 1)) + '</b><small>' +
             h([x.duration != null ? A.dur(x.duration) : "", x.has_media ? "미디어 있음" : "미디어 없음", x.prompt || ""].filter(Boolean).join(" · ")) + "</small></span></div></li>"; }).join("") + "</ul>"
           : '<p class="empty">이 프로젝트에 붙은 스토리보드 샷이 없습니다</p>';
+        box.insertAdjacentHTML("beforeend", '<div class="actions"><a class="btn btn--quiet" href="/p/' + h(cur) + '/sheets">캐스팅·스토리보드 편집</a></div>');
       }).catch(function (e) { box.innerHTML = '<p class="err">' + h(e.message) + "</p>"; });
       return;
     }
@@ -111,7 +112,7 @@
         empty: '<p class="empty">이 프로젝트에 연결된 결과가 없습니다</p>',
         row: function (a) { var md = !a.file ? "" : a.kind === "video" ? '<video muted playsinline preload="metadata" src="' + h(a.file) + '#t=0.5"></video>'
           : a.kind === "image" ? '<img loading="lazy" alt="" src="' + h(a.file) + '">' : "";
-          return '<a class="tile" href="' + h(a.file || "#") + '">' + md + "<small>" + h(a.kind) + "</small></a>"; } });
+          return '<a class="tile" href="/a/' + h(a.id) + '">' + md + "<small>" + h(a.kind) + "</small></a>"; } });
     }
   }
   function showDetail(pid) {

@@ -15,7 +15,7 @@
   <div class="sect"><h2>이어서 하기</h2><a class="more" href="/projects">프로젝트 전체</a></div>
   <ul class="rows" id="projects"><li class="empty">불러오는 중</li></ul>
 
-  <div class="sect"><h2>최근 결과</h2><a class="more" id="lib-more" href="/gallery">라이브러리</a></div>
+  <div class="sect"><h2>최근 결과</h2><a class="more" href="/library">라이브러리</a></div>
   <div class="grid3" id="results"></div>
 
   <div class="actions">
@@ -27,7 +27,7 @@
 (function () {
   var A = APP, h = A.h;
   A.mount({ title: "" });
-  var libHref = document.querySelector('.app-tabs a:last-child'); if (libHref) document.getElementById("lib-more").href = libHref.getAttribute("href");
+  document.getElementById("app-actions").innerHTML = '<a href="/system" style="font-size:var(--t-sm)">엔진·도구</a>';
 
   function jobRow(j) {
     var s = j.status || "queued", p = Math.max(0, Math.min(100, +j.pct || 0));
@@ -59,7 +59,7 @@
   function tile(a) {
     var media = !a.file ? "" : a.kind === "video" ? '<video muted playsinline preload="metadata" src="' + h(a.file) + '#t=0.5"></video>'
       : a.kind === "image" ? '<img loading="lazy" alt="" src="' + h(a.file) + '">' : "";
-    return '<a class="tile" href="' + h(a.file || "#") + '">' + media + "<small>" + h(a.kind || "") + "</small></a>";
+    return '<a class="tile" href="/a/' + h(a.id) + '">' + media + "<small>" + h(a.kind || "") + "</small></a>";
   }
   A.api("/api/assets?limit=6&sort=-created").then(function (d) {
     document.getElementById("results").innerHTML = d.items.length ? d.items.map(tile).join("") : '<p class="empty">아직 결과가 없습니다</p>';

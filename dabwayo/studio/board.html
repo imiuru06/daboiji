@@ -3,11 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>다봐요 · Storyboards</title>
+<title>다봐요 — 스토리보드</title>
 <link rel="stylesheet" href="/theme.css">
+<link rel="stylesheet" href="/app.css">
 <style>
   .wrap{ max-width:1240px; margin:0 auto; padding:20px 18px 90px; display:grid; grid-template-columns:280px 1fr; gap:16px; }
-  @media (max-width:900px){ .wrap{ grid-template-columns:1fr; } }
+  @media (max-width:900px){ .wrap{ grid-template-columns:1fr; } .wrap > aside{ display:none; } }  /* 휴대폰: 목록은 라이브러리 칸이 맡는다 */
   .panel{ margin-bottom:16px; }
   .sb{ border:1px solid var(--line); border-radius:var(--radius); padding:10px 12px; cursor:pointer; margin-bottom:8px; background:var(--surface); }
   .sb:hover{ border-color:var(--line-strong); } .sb.sel{ border-color:var(--accent); box-shadow:0 0 0 1px var(--accent); }
@@ -30,14 +31,8 @@
   a{ color:var(--accent); }
 </style>
 </head>
-<body>
-  <header class="app-header">
-    <span class="brand">다봐요</span><span class="tag">Storyboards</span>
-    <span class="spacer"></span>
-    <span class="ctx" id="asmMsg"></span>
-    <a class="btn--ghost btn btn--sm" href="/sheets">시트</a>
-    <button class="theme-btn" id="themeBtn" title="테마 전환">◐</button>
-  </header>
+<body data-tab="library">
+  <p class="faint" id="asmMsg" style="margin:8px 18px 0;font-size:var(--t-sm)"></p>
 
   <div class="wrap">
     <aside>
@@ -60,15 +55,15 @@
     </main>
   </div>
 
+<script src="/shell.js"></script>
 <script>
-(function(){ var s=localStorage.getItem("dabwayo-theme"); if(s) document.documentElement.setAttribute("data-theme",s);
-  document.getElementById("themeBtn").onclick=function(){ var c=document.documentElement.getAttribute("data-theme");
-    var n=c==="dark"?"light":(c==="light"?"dark":(matchMedia("(prefers-color-scheme: dark)").matches?"light":"dark"));
-    document.documentElement.setAttribute("data-theme",n); localStorage.setItem("dabwayo-theme",n); }; })();
 
 function j(u,o){ return fetch(u,o).then(function(r){ return r.ok?r.json():Promise.reject(r); }); }
 function esc(s){ return String(s==null?"":s).replace(/[&<>"]/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;"}[c];}); }
 var LIB={character:[],environment:[],prop:[]}, CUR=null;
+/* 항목 1260 IA-3: 라이브러리 하위 화면 /library/storyboards/<sb> — 고른 스토리보드는 주소가 정한다 */
+var DEEP = location.pathname.match(/^\/library\/storyboards\/(sb_[0-9a-f]+)/);
+APP.mount({ title: "스토리보드", back: "/library/storyboards" });
 
 function loadLib(){ return Promise.all(["character","environment","prop"].map(function(k){
   return j("/api/references/"+k).then(function(d){ LIB[k]=d.references||[]; }); })); }
@@ -98,9 +93,11 @@ function propOptions(){ return LIB.prop.map(function(r){return '<option value="'
 
 function openSB(id){
   CUR=id;
+  if (location.pathname !== "/library/storyboards/" + id) history.replaceState({}, "", "/library/storyboards/" + id);
   document.querySelectorAll(".sb").forEach(function(e){ e.classList.toggle("sel", e.dataset.id===id); });
   j("/api/storyboards/"+id).then(function(res){
     var sb=res.storyboard, d=document.getElementById("detail");
+    APP.title(sb.name || id);
     var scenes=(sb.scenes||[]).map(function(sc){
       var shots=(sc.shots||[]).map(function(sh){
         var casts=(sh.cast||[]).map(function(m){return '<span class="chip">🎭 '+esc(nameOf("character",m.character_id))+'</span>';}).join("");
@@ -162,7 +159,7 @@ function loadCast(id){
   });
 }
 
-loadLib().then(function(){ return loadList(); });
+loadLib().then(function(){ return loadList(DEEP ? DEEP[1] : undefined); }).then(function(){ if (DEEP) openSB(DEEP[1]); });
 </script>
 </body>
 </html>

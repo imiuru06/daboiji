@@ -90,8 +90,11 @@ def _asset_summary(aid, a, st):
 
 
 def _ref_summary(eid, r, st):
+    first = (r.get("base_refs") or [None])[0] or next(
+        (a for v in r.get("variants", []) for a in (v.get("refs") or [])), None)
     return {"id": r.get("id", eid), "name": r.get("name"), "description": r.get("description", ""),
             "variants": len(r.get("variants", [])), "base_refs": len(r.get("base_refs", [])),
+            "thumb": ("/api/assets/%s/file" % first) if first else None,
             **listing.stamps(st)}
 
 
@@ -657,22 +660,31 @@ class Handler(BaseHTTPRequestHandler):
             if mp.group(1) not in STORE:
                 return self._redirect("/projects", 302)
             return self._page("index.html")
+        # 항목 1260 IA-3: 라이브러리(갤러리·시트·보드 흡수)·/system, 옛 주소는 301
+        if path in ("/library", "/library/") or re.match(r"^/library/(characters|environments|props|storyboards)/?$", path) \
+                or re.match(r"^/a/ast_[0-9a-f]+/?$", path):
+            return self._page("library.html")
+        if re.match(r"^/library/(characters|environments|props)/[A-Za-z0-9_]+/?$", path) or re.match(r"^/p/[0-9a-f]+/sheets/?$", path):
+            return self._page("sheets.html")
+        if re.match(r"^/library/storyboards/sb_[0-9a-f]+/?$", path):
+            return self._page("board.html")
+        if path == "/system":
+            return self._page("dashboard.html")
         if path in ("/dashboard", "/dashboard.html"):
-            with open(os.path.join(HERE, "dashboard.html"), "rb") as f:
-                return self._send(200, f.read(), "text/html; charset=utf-8")
+            return self._redirect("/system")
         if path in ("/gallery", "/gallery.html"):
-            with open(os.path.join(HERE, "gallery.html"), "rb") as f:
-                return self._send(200, f.read(), "text/html; charset=utf-8")
+            return self._redirect("/library")
+        if path in ("/board", "/board.html"):
+            return self._redirect("/library/storyboards")
+        if path in ("/sheets", "/sheets.html"):
+            proj = (parse_qs(urlparse(self.path).query).get("project") or [""])[0]
+            if re.fullmatch(r"[0-9a-f]+", proj or ""):
+                return self._redirect("/p/%s/sheets" % proj)
+            return self._redirect("/library/characters")
         if path == "/watch" or path.startswith("/watch/"):
             # read-only public player; the page resolves the asset id (path tail
             # or ?v=) client-side against /api/assets + /files.
             with open(os.path.join(HERE, "viewer.html"), "rb") as f:
-                return self._send(200, f.read(), "text/html; charset=utf-8")
-        if path in ("/sheets", "/sheets.html"):
-            with open(os.path.join(HERE, "sheets.html"), "rb") as f:
-                return self._send(200, f.read(), "text/html; charset=utf-8")
-        if path in ("/board", "/board.html"):
-            with open(os.path.join(HERE, "board.html"), "rb") as f:
                 return self._send(200, f.read(), "text/html; charset=utf-8")
         if path == "/live" or re.match(r"^/live/[0-9a-f]{6,32}$", path):
             with open(os.path.join(HERE, "live.html"), "rb") as f:

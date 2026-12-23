@@ -372,3 +372,46 @@ def test_ia2b_live_uses_single_shell(studio):
     shell = _req(base + "/shell.js")[2].decode()
     for label in ("홈", "프로젝트", "작업", "라이브러리"):
         assert '"%s"' % label in shell
+
+
+# ---- IA-3: 라이브러리·/system·옛 주소 301(항목 1260) -------------------------------
+@pytest.mark.parametrize("path,page", [
+    ("/library", b'id="seg"'), ("/library/characters", b'id="seg"'), ("/library/props", b'id="seg"'),
+    ("/library/storyboards", b'id="seg"'), ("/a/ast_00ab", b'id="seg"'),
+    ("/library/characters/char_1a2b", b"DEEP_KIND"), ("/library/props/prop_9", b"DEEP_KIND"), ("/p/abc123/sheets", b"DEEP_KIND"),
+    ("/library/storyboards/sb_12ab", b"/library/storyboards/"), ("/system", "엔진·도구".encode()),
+])
+def test_ia3_pages(studio, path, page):
+    base, _, _ = studio
+    st, h, body = _req(base + path)
+    assert st == 200 and h["Content-Type"].startswith("text/html") and b"/shell.js" in body and page in body
+
+
+@pytest.mark.parametrize("path,to", [
+    ("/gallery", "/library"), ("/gallery.html", "/library"), ("/dashboard", "/system"),
+    ("/board", "/library/storyboards"), ("/sheets", "/library/characters"),
+    ("/sheets?project=abc123", "/p/abc123/sheets?project=abc123"),
+    ("/sheets?project=../x", "/library/characters?project=../x"),
+])
+def test_ia3_old_addresses_301(studio, path, to):
+    base, _, _ = studio
+    st, h = _noredirect(base + path)
+    assert st == 301 and h["Location"] == to
+
+
+def test_ia3_reference_thumb(studio):
+    base, store, _ = studio
+    from dabwayo import reference as R
+    a = R.create("character", "with-ref", "")
+    R.attach_ref("character", a["id"], "ast_00aa")
+    R.create("character", "no-ref", "")
+    items = {it["name"]: it for it in _j(base + "/api/references/character?limit=10")[1]["items"]}
+    assert items["with-ref"]["thumb"] == "/api/assets/ast_00aa/file" and items["no-ref"]["thumb"] is None
+
+
+@pytest.mark.parametrize("name", ["library.html", "dashboard.html", "sheets.html", "board.html"])
+def test_ia3_pages_use_tokens(name):
+    import re
+    src = open(os.path.join(os.path.dirname(__file__), "..", "dabwayo", "studio", name), encoding="utf-8").read()
+    assert not re.search(r"(?<![&\w])#[0-9a-fA-F]{3,8}\b", src)
+    assert "/shell.js" in src and "themeBtn" not in src

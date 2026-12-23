@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"/>
+<title>다봐요 — 라이브러리</title>
+<link rel="stylesheet" href="/theme.css"/>
+<link rel="stylesheet" href="/app.css"/>
+</head>
+<body data-tab="library">
+<!-- 라이브러리(항목 1260 IA-3): /library(결과물) · /library/characters · /library/environments · /library/props · /library/storyboards,
+     자산 상세 /a/<id>. 캐릭터·환경·소품 상세 = /library/<칸>/<id>(sheets.html), 스토리보드 상세 = /library/storyboards/<sb>(board.html). -->
+<div class="split" id="split" data-mode="list">
+  <section class="pane-list"><div class="pane-pad">
+    <nav class="seg" id="seg" aria-label="라이브러리 칸">
+      <a href="/library" data-s="results">결과물</a><a href="/library/characters" data-s="characters">캐릭터</a>
+      <a href="/library/environments" data-s="environments">환경·소품</a><a href="/library/storyboards" data-s="storyboards">스토리보드</a>
+    </nav>
+    <input class="search" id="q" type="search" placeholder="이름 검색" autocomplete="off" aria-label="이름 검색"/>
+    <div class="chips" id="chips" role="group" aria-label="거르기와 정렬"></div>
+    <div id="list"></div>
+  </div></section>
+  <section class="pane-detail" id="detail" aria-live="polite"><div class="pane-pad empty">왼쪽에서 고르세요</div></section>
+</div>
+<script src="/shell.js"></script>
+<script>
+(function () {
+  var A = APP, h = A.h, Q = A.Q;
+  A.mount({ title: "라이브러리", back: "/library" });
+  var back = document.querySelector(".app-bar__back");
+  back.addEventListener("click", function (e) { if (history.state && history.state.inapp) { e.preventDefault(); history.back(); } });
+  var split = document.getElementById("split"), listEl = document.getElementById("list"), q = document.getElementById("q");
+  var pager = null, section = null, cur = null;
+
+  /* 값: 칸마다 API·거르기·정렬 */
+  var SECT = {
+    results: { api: "/api/assets", sorts: [["-created", "최근 만든"], ["-updated", "최근 수정"]], filter: "kind",
+               opts: [["", "전체"], ["video", "영상"], ["image", "이미지"], ["audio", "소리"]], grid: true },
+    characters: { api: "/api/references/character", sorts: [["name", "이름"], ["-updated", "최근 수정"]], grid: true, detail: "characters" },
+    environments: { api: "/api/references/environment", sorts: [["name", "이름"], ["-updated", "최근 수정"]], grid: true, detail: "environments",
+                    kinds: [["environment", "환경", "environments"], ["prop", "소품", "props"]] },
+    storyboards: { api: "/api/storyboards", sorts: [["-updated", "최근 수정"], ["name", "이름"]] }
+  };
+  function sectionOf(path) {
+    var m = path.match(/^\/library\/(characters|environments|props|storyboards)\/?$/);
+    if (!m) return "results";
+    return m[1] === "props" ? "environments" : m[1];
+  }
+  function media(a, controls) {
+    if (!a.file) return "";
+    if (a.kind === "video") return '<video ' + (controls ? "controls " : "muted ") + 'playsinline preload="metadata" src="' + h(a.file) + (controls ? "" : "#t=0.5") + '"></video>';
+    if (a.kind === "image") return '<img loading="lazy" alt="" src="' + h(a.file) + '">';
+    if (a.kind === "audio") return controls ? '<audio controls preload="metadata" src="' + h(a.file) + '"></audio>' : "";
+    return "";
+  }
+  function cardRow(sec, r) {
+    if (sec === "results")
+      return '<a class="tile" data-aid="' + h(r.id) + '" href="/a/' + h(r.id) + '">' + media(r, false) + "<small>" + h(r.kind || "") + (r.duration ? " " + A.dur(r.duration) : "") + "</small></a>";
+    if (sec === "storyboards")
+      return '<li><a class="row-a" href="/library/storyboards/' + h(r.id) + '"><span class="t"><b>' + h(r.name || r.id) + '</b><small>씬 ' + h(r.scenes) + " · 샷 " + h(r.shots) +
+        " · " + h(A.when(r.updated)) + '</small></span><span class="go">›</span></a></li>';
+    var kind = Q.get("kind", "environment"), base = sec === "characters" ? "characters" : (kind === "prop" ? "props" : "environments");
+    return '<a class="tile" href="/library/' + base + "/" + h(r.id) + '">' + (r.thumb ? '<img loading="lazy" alt="" src="' + h(r.thumb) + '">' : "") +
+      "<small>" + h(r.name || r.id) + "</small></a>";
+  }
+  function chips() {
+    var S = SECT[section], s = Q.get("sort", S.sorts[0][0]), html = "";
+    if (S.opts) html += S.opts.map(function (o) { return '<button type="button" data-f="' + o[0] + '" aria-pressed="' + (Q.get(S.filter, "") === o[0]) + '">' + o[1] + "</button>"; }).join("") + '<span class="sep"></span>';
+    if (S.kinds) html += S.kinds.map(function (o) { return '<button type="button" data-k="' + o[0] + '" aria-pressed="' + (Q.get("kind", "environment") === o[0]) + '">' + o[1] + "</button>"; }).join("") + '<span class="sep"></span>';
+    html += S.sorts.map(function (o) { return '<button type="button" data-sort="' + o[0] + '" aria-pressed="' + (s === o[0]) + '">' + o[1] + "</button>"; }).join("");
+    var box = document.getElementById("chips"); box.innerHTML = html;
+    box.querySelectorAll("[data-f]").forEach(function (b) { b.onclick = function () { var o = {}; o[S.filter] = b.dataset.f; Q.set(o); startList(); }; });
+    box.querySelectorAll("[data-k]").forEach(function (b) { b.onclick = function () {
+      var path = b.dataset.k === "prop" ? "/library/props" : "/library/environments";
+      history.replaceState(history.state, "", path + location.search); Q.set({ kind: b.dataset.k === "prop" ? "prop" : "" }); startList(); }; });
+    box.querySelectorAll("[data-sort]").forEach(function (b) { b.onclick = function () { Q.set({ sort: b.dataset.sort === S.sorts[0][0] ? "" : b.dataset.sort }); startList(); }; });
+  }
+  function startList() {
+    var S = SECT[section];
+    if (location.pathname === "/library/props" && !Q.get("kind")) Q.set({ kind: "prop" });
+    chips();
+    document.querySelectorAll("#seg a").forEach(function (a) { a.setAttribute("aria-current", String(a.dataset.s === section)); });
+    if (pager) { pager.destroy(); pager = null; }
+    listEl.innerHTML = S.grid ? '<div class="grid3" id="items"></div>' : '<ul class="rows" id="items"></ul>';
+    var url = function () {
+      var api = S.api; if (S.kinds && Q.get("kind") === "prop") api = "/api/references/prop";
+      var u = new URLSearchParams({ sort: Q.get("sort", S.sorts[0][0]) });
+      if (Q.get("q")) u.set("q", Q.get("q"));
+      if (S.filter && Q.get(S.filter)) u.set(S.filter, Q.get(S.filter));
+      return api + "?" + u.toString();
+    };
+    if (section === "storyboards") {
+      listEl.insertAdjacentHTML("afterbegin", '<div class="actions"><button class="btn btn--quiet" type="button" id="newsb">새 스토리보드</button></div>');
+      document.getElementById("newsb").onclick = function () {
+        var n = prompt("스토리보드 이름"); if (!n || !n.trim()) return;
+        A.api("/api/storyboards", { method: "POST", body: { name: n.trim() } })
+          .then(function (r) { location.href = "/library/storyboards/" + r.storyboard.id; }).catch(function (e) { A.toast(e.message, "failed"); });
+      };
+    }
+    pager = A.pager({ el: document.getElementById("items"), url: url, limit: S.grid ? 36 : 30,
+      row: function (r) { return cardRow(section, r); }, empty: '<p class="empty">없습니다</p>' });
+  }
+  q.addEventListener("input", function () { clearTimeout(q._t); q._t = setTimeout(function () { Q.set({ q: q.value.trim() }); startList(); }, 250); });
+  document.getElementById("seg").addEventListener("click", function (e) {
+    var a = e.target.closest("a[data-s]"); if (!a) return; e.preventDefault();
+    history.pushState({ inapp: 1 }, "", a.getAttribute("href")); q.value = ""; section = a.dataset.s; split.dataset.mode = "list"; route();
+  });
+  listEl.addEventListener("click", function (e) {
+    var a = e.target.closest("a[data-aid]"); if (!a || e.metaKey || e.ctrlKey) return;
+    e.preventDefault(); A.go("/a/" + a.dataset.aid + location.search);
+  });
+
+  /* ---- 자산 상세 /a/<id> ---- */
+  function fact(k, v) { return v == null || v === "" ? "" : "<dt>" + h(k) + "</dt><dd>" + v + "</dd>"; }
+  function showAsset(aid) {
+    cur = aid; split.dataset.mode = "detail";
+    var box = document.getElementById("detail");
+    box.innerHTML = '<div class="pane-pad"><p class="empty">불러오는 중</p></div>';
+    Promise.all([A.api("/api/assets/" + aid), A.api("/api/assets/" + aid + "/comments").catch(function () { return { comments: [] }; })]).then(function (r) {
+      if (cur !== aid) return;
+      var a = r[0], cm = r[1].comments || [], src = a.source || {}, md = a.media || {};
+      var file = "/api/assets/" + aid + "/file", name = (a.path || "").split("/").pop() || aid;
+      A.title(name);
+      box.innerHTML = '<div class="pane-pad">' +
+        '<div class="crumb"><a href="/library">라이브러리</a> › ' + h(name) + "</div>" +
+        '<div class="hero">' + media({ kind: a.kind, file: file }, true) + "</div>" +
+        '<div class="actions"><a class="btn" href="' + h(file) + '" download="' + h(name) + '">내려받기</a>' +
+        '<button class="btn btn--quiet" type="button" id="share">공유 링크 복사</button>' +
+        '<a class="btn btn--quiet" href="/watch/' + h(aid) + '">공유 화면</a></div>' +
+        '<dl class="facts">' + fact("종류", h(a.kind) + " · " + h(a.role)) +
+        fact("크기", md.width ? h(md.width) + "×" + h(md.height) : "") + fact("길이", md.duration ? h(A.dur(md.duration)) : "") +
+        fact("만든 시각", h(a.created || "")) + fact("만든 곳", h([src.action, src.provider].filter(Boolean).join(" · "))) +
+        fact("원본", src.parent ? '<a href="/a/' + h(src.parent) + '">' + h(src.parent) + "</a>" : "") +
+        fact("작업", src.job_id ? '<a href="/live/' + h(src.job_id) + '">' + h(src.job_id) + "</a>" : "") +
+        fact("프로젝트", (a.projects || []).map(function (p) { return '<a href="/p/' + h(p) + '">' + h(p) + "</a>"; }).join(" ")) +
+        fact("계보", (a.lineage || []).length > 1 ? a.lineage.map(function (x) { return x === aid ? h(x) : '<a href="/a/' + h(x) + '">' + h(x) + "</a>"; }).join(" ‹ ") : "") +
+        fact("id", '<span class="mono">' + h(aid) + "</span>") + "</dl>" +
+        (src.prompt ? '<div class="sect"><h2>프롬프트</h2></div><p class="muted" style="margin:0;font-size:var(--t-sm)">' + h(src.prompt) + "</p>" : "") +
+        '<div class="sect"><h2>검토 댓글 ' + cm.length + "</h2></div>" +
+        (cm.length ? '<ul class="rows">' + cm.map(function (c) { return '<li><div class="row-a"><span class="t"><b>' + h(c.text) + "</b><small>" +
+          h(A.dur(c.t)) + " · " + h(c.author || "") + "</small></span></div></li>"; }).join("") + "</ul>" : '<p class="empty">아직 없습니다 — 공유 화면에서 남길 수 있습니다</p>') +
+        "</div>";
+      document.getElementById("share").onclick = function () {
+        var u = location.origin + "/watch/" + aid;
+        (navigator.clipboard ? navigator.clipboard.writeText(u) : Promise.reject()).then(function () { A.toast("공유 링크를 복사했습니다", "done"); },
+          function () { prompt("공유 링크", u); });
+      };
+    }).catch(function (e) { box.innerHTML = '<div class="pane-pad"><p class="err">자산을 열 수 없습니다 — ' + h(e.message) + '</p><a href="/library">라이브러리로</a></div>'; });
+  }
+
+  function route() {
+    var m = location.pathname.match(/^\/a\/(ast_[0-9a-f]+)\/?$/);
+    var sec = m ? (section || "results") : sectionOf(location.pathname);
+    if (sec !== section || !pager) { section = sec; if (!m || A.wide()) { q.value = Q.get("q", ""); startList(); } }
+    if (m) showAsset(m[1]);
+    else { cur = null; split.dataset.mode = "list"; A.title("라이브러리");
+      document.getElementById("detail").innerHTML = '<div class="pane-pad empty">왼쪽에서 고르세요</div>'; }
+    back.style.display = m && !A.wide() ? "" : "none";
+  }
+  window.addEventListener("popstate", route);
+  var mq = window.matchMedia("(min-width:900px)"), onWide = function () {
+    back.style.display = cur && !A.wide() ? "" : "none"; if (!pager && (split.dataset.mode === "list" || A.wide())) startList(); };
+  if (mq.addEventListener) mq.addEventListener("change", onWide); else if (mq.addListener) mq.addListener(onWide);
+  route();
+})();
+</script>
+</body>
+</html>

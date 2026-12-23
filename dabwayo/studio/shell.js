@@ -9,9 +9,8 @@
     live: '<path d="M2.5 9h3l2-4.5 3 9 2-4.5h3"/>',
     library: '<rect x="2.5" y="2.5" width="5.5" height="5.5" rx="1"/><rect x="10" y="2.5" width="5.5" height="5.5" rx="1"/><rect x="2.5" y="10" width="5.5" height="5.5" rx="1"/><rect x="10" y="10" width="5.5" height="5.5" rx="1"/>'
   };
-  /* 값: 탭 목록 — 라이브러리 화면(IA-3)이 생기기 전에는 옛 갤러리로 */
-  var TABS = [["/", "홈", "home"], ["/projects", "프로젝트", "projects"], ["/live", "작업", "live"],
-              [document.documentElement.getAttribute("data-library") || "/gallery", "라이브러리", "library"]];
+  /* 값: 탭 목록 */
+  var TABS = [["/", "홈", "home"], ["/projects", "프로젝트", "projects"], ["/live", "작업", "live"], ["/library", "라이브러리", "library"]];
   var A = window.APP = window.APP || {};
 
   A.h = function (x) { return String(x == null ? "" : x).replace(/[&<>"']/g, function (c) { return "&#" + c.charCodeAt(0) + ";"; }); };
