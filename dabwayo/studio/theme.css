@@ -271,6 +271,8 @@ input:focus,select:focus,textarea:focus,.btn:focus-visible,.card:focus-visible{ 
 .ed-keep{ position:absolute; bottom:0; height:4px; z-index:3; background:var(--accent); }
 .ed-add{ position:absolute; top:0; bottom:0; z-index:3; background:var(--tl-add); border-bottom:4px solid var(--good); }
 .ed-del{ position:absolute; top:0; bottom:0; z-index:3; background:var(--tl-del); }
+.ed-layers,.ed-grips{ position:absolute; inset:0; pointer-events:none; }
+.ed-grips .ed-grip{ pointer-events:auto; }
 .ed-sel{ position:absolute; top:0; bottom:0; z-index:4; outline:2px solid var(--fg); outline-offset:-2px; pointer-events:none; }
 .ed-sel.gap{ outline-style:dashed; }
 .ed-grip{ position:absolute; top:0; bottom:0; width:28px; margin-left:-14px; z-index:5; cursor:ew-resize; touch-action:none; }

@@ -164,6 +164,8 @@ def _rerun_job(live_dir, job="abc123", status="done", kind="edit.autocut"):
     ([[0, 12]], "done", "edit.autocut", True, 400),                       # 원본보다 김
     ([], "done", "edit.autocut", True, 400),                              # 빈 목록
     ([[0, "2"]], "done", "edit.autocut", True, 400),                      # 숫자 아님
+    ([[float("nan"), 5]], "done", "edit.autocut", True, 400),             # NaN·Infinity(JSON 리터럴)도 거부
+    ([[0, float("inf")]], "done", "edit.autocut", True, 400),
     ([[0, 2]], "running", "edit.autocut", True, 409),                     # 끝난 작업만
     ([[0, 2]], "done", "speech.tts", True, 409),                          # 자동 컷만
     ([[0, 2]], "done", "edit.autocut", False, 501),                       # 런처가 명령을 안 주면 꺼짐
@@ -198,7 +200,7 @@ def test_rerun_validates_and_hands_ids_to_runner(studio, tmp_path, monkeypatch, 
         time.sleep(0.05)
     assert rs["state"] == "exited" and rs["rc"] == 0 and "error" not in rs
     argv = json.loads(argv_file.read_text())
-    assert argv == ["run", "edit.autocut", "--from-job", "abc123", "--shots", "0-3.5,6-9", "--job-id", new,
+    assert argv == ["run", "edit.autocut", "--from-job", "abc123", "--shots", "0.000-3.500,6.000-9.000", "--job-id", new,
                     "--requester", "dabwayo-studio"]
     assert "/x/src.mp4" not in " ".join(argv)
     assert _get(base + "/api/live/rerun/ffffff")[0] == 404

@@ -217,14 +217,19 @@ function jobPage(job) {
     $('selInfo').textContent = txt; $('selAct').textContent = act || '빼기'; $('selAct').disabled = !act; };
   // SRC 위 편집 층: 남길 구간(밑줄), 되살린 곳(초록), 뺀 곳(빨강), 고른 구간 손잡이
   const drawEdit = function () { const box = $('srcEdit'); if (!segs || !srcDur) { box.innerHTML = ''; return; }
+    if (!box.firstChild) box.innerHTML = '<div class="ed-layers"></div><div class="ed-grips"></div>';
     const seg = function (cls, x, extra) { return `<div class="${cls}" style="left:${pctOf(x[0], srcDur)}%;width:${Math.max(0.3, pctOf(x[1] - x[0], srcDur))}%"${extra || ''}></div>`; };
     let html = segs.map(function (x) { return seg('ed-keep', x); }).join('') + diff(segs, orig).map(function (x) { return seg('ed-add', x); }).join('') +
       diff(orig, segs).map(function (x) { return seg('ed-del', x); }).join('');
+    let grips = '';
     if (sel && sel.kind === 'seg' && segs[sel.k]) { const x = segs[sel.k];
-      html += seg('ed-sel', x) + `<div class="ed-grip" data-g="0" style="left:${pctOf(x[0], srcDur)}%" role="slider" aria-label="시작 경계" tabindex="0"></div>` +
+      html += seg('ed-sel', x) + '';
+      grips = `<div class="ed-grip" data-g="0" style="left:${pctOf(x[0], srcDur)}%" role="slider" aria-label="시작 경계" tabindex="0"></div>` +
         `<div class="ed-grip" data-g="1" style="left:${pctOf(x[1], srcDur)}%" role="slider" aria-label="끝 경계" tabindex="0"></div>`; }
     else if (sel && sel.kind === 'gap') html += seg('ed-sel gap', [sel.s, sel.e]);
-    box.innerHTML = html; };
+    box.firstChild.innerHTML = html;
+    if (drag) { const x = segs[drag.k]; if (x) box.lastChild.querySelectorAll('.ed-grip').forEach(function (g) { g.style.left = pctOf(x[+g.dataset.g], srcDur) + '%'; }); }
+    else box.lastChild.innerHTML = grips; };
   const pickSeg = function (k) { sel = k < 0 ? null : {kind: 'seg', k: k}; const x = segs[k];
     if (x) { const c = Object.values(clips).find(function (c) { return Math.abs(c.s - x[0]) < 0.05 && Math.abs(c.e - x[1]) < 0.05; });
       showPair(c ? c : {s: x[0], e: x[1]}); if (c) { reveal($('outScroll'), LW.v1, c.a / outDur, (c.b - c.a) / outDur); seek(c.a); } reveal($('srcScroll'), LW.srcLane, x[0] / srcDur, (x[1] - x[0]) / srcDur); }
@@ -254,18 +259,22 @@ function jobPage(job) {
   $('undoAll').onclick = function () { segs = orig.map(function (x) { return x.slice(); }); sel = null; showPair(null); refresh(); };
   // 경계 끌기: 손잡이를 잡고 좌우로(0.05초 단위, 옆 구간·원본 끝을 못 넘음)
   let drag = null;
+  const bounds = function (k, g) { const x = segs[k];   // 끌 수 있는 범위: 옆 구간·원본 끝을 못 넘고 최소 0.2초
+    return g ? [x[0] + 0.2, k < segs.length - 1 ? segs[k + 1][0] - 0.05 : srcDur] : [k > 0 ? segs[k - 1][1] + 0.05 : 0, x[1] - 0.2]; };
   $('srcEdit').addEventListener('pointerdown', function (e) { const g = e.target.closest('.ed-grip'); if (!g || !sel || sel.kind !== 'seg') return;
-    e.preventDefault(); e.stopPropagation(); g.setPointerCapture(e.pointerId); drag = {g: +g.dataset.g, k: sel.k, el: g}; g.classList.add('on'); });
-  $('srcEdit').addEventListener('pointermove', function (e) { if (!drag) return; const x = segs[drag.k];
-    const lo = drag.g ? x[0] + 0.2 : (drag.k > 0 ? segs[drag.k - 1][1] + 0.05 : 0), hi = drag.g ? (drag.k < segs.length - 1 ? segs[drag.k + 1][0] - 0.05 : srcDur) : x[1] - 0.2;
-    const t = Math.round(Math.max(lo, Math.min(hi, laneT(e, 'srcLane') * srcDur)) / 0.05) * 0.05;
-    x[drag.g] = Math.max(lo, Math.min(hi, t)); drag.el.style.left = pctOf(x[drag.g], srcDur) + '%'; $('vtc').textContent = tc(x[drag.g]);
-    if (!drag.q) { drag.q = true; requestAnimationFrame(function () { if (drag) drag.q = false; drawEdit(); const gg = $('srcEdit').querySelector('.ed-grip[data-g="' + (drag ? drag.g : 0) + '"]'); if (drag && gg) { gg.classList.add('on'); drag.el = gg; } }); } });
-  const endDrag = function () { if (!drag) return; drag = null; refresh(); if (sel && segs[sel.k]) showPair({s: segs[sel.k][0], e: segs[sel.k][1]}); };
-  $('srcEdit').addEventListener('pointerup', endDrag); $('srcEdit').addEventListener('pointercancel', endDrag);
+    e.preventDefault(); e.stopPropagation(); try { g.setPointerCapture(e.pointerId); } catch (_) {}
+    drag = {g: +g.dataset.g, k: sel.k, id: e.pointerId}; g.classList.add('on'); });
+  document.addEventListener('pointermove', function (e) { if (!drag || e.pointerId !== drag.id) return; const x = segs[drag.k];
+    if (!x) return endDrag(); const b = bounds(drag.k, drag.g); if (b[0] > b[1]) return;
+    x[drag.g] = Math.max(b[0], Math.min(b[1], Math.round(laneT(e, 'srcLane') * srcDur / 0.05) * 0.05)); $('vtc').textContent = tc(x[drag.g]);
+    if (!drag.q) { drag.q = true; requestAnimationFrame(function () { if (drag) { drag.q = false; drawEdit(); } }); } });
+  const endDrag = function (e) { if (!drag || (e && e.pointerId != null && e.pointerId !== drag.id)) return; drag = null; refresh();
+    if (sel && segs[sel.k]) showPair({s: segs[sel.k][0], e: segs[sel.k][1]}); };
+  document.addEventListener('pointerup', endDrag); document.addEventListener('pointercancel', endDrag);
+  $('srcEdit').addEventListener('lostpointercapture', endDrag);
   $('srcEdit').addEventListener('keydown', function (e) { const g = e.target.closest('.ed-grip'); if (!g || !sel || sel.kind !== 'seg') return;
     const d = e.key === 'ArrowLeft' ? -0.1 : e.key === 'ArrowRight' ? 0.1 : 0; if (!d) return; e.preventDefault();
-    const x = segs[sel.k], i = +g.dataset.g; x[i] = Math.max(i ? x[0] + 0.2 : (sel.k > 0 ? segs[sel.k - 1][1] + 0.05 : 0), Math.min(i ? (sel.k < segs.length - 1 ? segs[sel.k + 1][0] - 0.05 : srcDur) : x[1] - 0.2, x[i] + d));
+    const x = segs[sel.k], i = +g.dataset.g, b = bounds(sel.k, i); if (b[0] > b[1]) return; x[i] = Math.max(b[0], Math.min(b[1], x[i] + d));
     refresh(); const ng = $('srcEdit').querySelector('.ed-grip[data-g="' + i + '"]'); if (ng) ng.focus(); });
   $('rerun').onclick = function () { const b = $('rerun'); b.disabled = true; b.textContent = '보내는 중';
     fetch(api + '/rerun', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({shots: segs.map(function (x) { return [+x[0].toFixed(3), +x[1].toFixed(3)]; })})})

@@ -18,6 +18,7 @@ DABWAYO_LIVE_RERUN_CMD(JSON argv, 없으면 「다시 만들기」 꺼짐 — �
 from __future__ import annotations
 
 import json
+import math
 import os
 import re
 import secrets
@@ -178,7 +179,7 @@ def clean_shots(shots, limit=None):
         if not (isinstance(p, (list, tuple)) and len(p) == 2 and all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in p)):
             raise ValueError("shots 항목은 [s,e] 숫자 둘")
         s, e = round(float(p[0]), 3), round(float(p[1]), 3)
-        if s < 0 or e - s < 0.05 or (limit and e > limit + 0.05):
+        if not (math.isfinite(s) and math.isfinite(e)) or s < 0 or e - s < 0.05 or (limit and e > limit + 0.05):
             raise ValueError("구간이 잘못됨: %s–%s" % (s, e))
         if out and s < out[-1][1] - 1e-3:
             raise ValueError("구간이 겹침: %s–%s" % (s, e))
@@ -217,17 +218,21 @@ def rerun(job, body):
     except ValueError as e:
         return 400, {"error": str(e)}
     with _rerun_lock:
+        if len(_reruns) > 200:   # 끝난 기록은 오래된 것부터 버림(화면은 작업 폴더가 생기면 더 묻지 않음)
+            for k in [k for k, r in _reruns.items() if r["state"] == "exited"][:100]:
+                del _reruns[k]
         if sum(1 for r in _reruns.values() if r["state"] == "starting") >= RERUN_MAX_RUNNING:
             return 429, {"error": "다시 만들기가 이미 %d개 도는 중" % RERUN_MAX_RUNNING}
         new = secrets.token_hex(6)
         _reruns[new] = {"state": "starting", "rc": None, "out": "", "from": job}
-    argv = cmd + [j["kind"], "--from-job", job, "--shots", ",".join("%g-%g" % (s, e) for s, e in shots),
+    argv = cmd + [j["kind"], "--from-job", job, "--shots", ",".join("%.3f-%.3f" % (s, e) for s, e in shots),
                   "--job-id", new, "--requester", "dabwayo-studio"]
     try:
         p = subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                              start_new_session=True)
     except OSError as e:
-        _reruns[new].update(state="exited", rc=-1, out=str(e)[:300])
+        with _rerun_lock:
+            _reruns[new].update(state="exited", rc=-1, out=str(e)[:300])
         return 500, {"error": "실행기를 못 띄움: %s" % e}
 
     def _wait():
@@ -245,11 +250,12 @@ def rerun_status(new):
     if not r:
         return 404, {"error": "unknown rerun"}
     if r["state"] == "exited" and r["rc"] not in (0, None):
-        msg = r["out"].strip().splitlines()[-1:] or [""]
+        last = (r["out"].strip().splitlines() or [""])[-1]
         try:
-            msg = [json.loads(msg[0]).get("error") or msg[0]]
+            d = json.loads(last)
+            last = (d.get("error") if isinstance(d, dict) else None) or last
         except ValueError:
             pass
-        r["error"] = msg[0][:300]
+        r["error"] = re.sub(r"/[^\s:,)]+/([^/\s:,)]+)", r"…/\1", str(last))[:300]   # 화면엔 경로 대신 파일 이름만
     r.pop("out", None)
     return 200, r
