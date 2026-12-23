@@ -287,6 +287,8 @@ input:focus,select:focus,textarea:focus,.btn:focus-visible,.card:focus-visible{ 
 .ai-step.pick{ cursor:pointer; -webkit-tap-highlight-color:transparent; }
 .tlbox,.editbar{ -webkit-tap-highlight-color:transparent; }
 .ai-step.flip{ border-left:2px solid var(--tl-pair); padding-left:4px; }
+/* 다시 만든 작업에서 사람이 바꾼 판단 줄(근거 글에 「직접 바꿈」) — 지금 고치는 중인 flip 과 같은 표시 */
+.ai-step.human{ border-left:2px solid var(--tl-pair); padding-left:4px; }
 
 /* 샷 상태 — 촘촘한 칸(번호), 렌더 대기열처럼 */
 .shotboard{ display:grid; grid-template-columns:repeat(auto-fill,minmax(26px,1fr)); gap:2px; margin-top:var(--space-2); }

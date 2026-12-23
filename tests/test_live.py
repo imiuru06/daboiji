@@ -72,8 +72,10 @@ def test_sse_streams_until_done_and_resumes(studio):
     assert [int(x[4:]) for x in again.splitlines() if x.startswith("id: ")] == [3, 4]
 
 
-def test_sse_follows_appends_and_waits_for_half_line(studio):
-    """쓰는 쪽이 줄을 반쯤 쓴 순간에도 깨진 이벤트를 내보내지 않고, 줄이 끝나면 이어서 보낸다."""
+def test_sse_follows_appends_and_waits_for_half_line(studio, monkeypatch):
+    """쓰는 쪽이 줄을 반쯤 쓴 순간에도 깨진 이벤트를 내보내지 않고, 줄이 끝나면 이어서 보낸다.
+    기다리는 동안 이름 붙은 ping 이벤트(id 없음)를 보내 화면이 연결이 살아 있는지 안다(재시작 뒤 멈춤 재발 막기)."""
+    monkeypatch.setenv("DABWAYO_LIVE_PING_S", "0.1")
     base, live_dir = studio
     d = _job(live_dir, "abc456", EVENTS[:2])
     got = {}
@@ -92,6 +94,7 @@ def test_sse_follows_appends_and_waits_for_half_line(studio):
     t.join(10)
     ids = [int(x[4:]) for x in got["text"].splitlines() if x.startswith("id: ")]
     assert ids == [1, 2, 3, 4] and "반쯤" in got["text"]
+    assert "event: ping\ndata: {}\n\n" in got["text"] and "id: 0" not in got["text"]
 
 
 def test_sse_closes_stale_job(studio, monkeypatch):

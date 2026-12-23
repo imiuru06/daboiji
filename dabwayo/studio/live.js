@@ -152,10 +152,11 @@ function jobPage(job) {
 
   const DL = {keep: 'KEEP', drop: 'DROP', tool: 'RUN'};
   const tally = {keep: 0, drop: 0};
-  const ai = function (cls, who, text, at, rng, s, e) { const box = $('ai'); if (!aiN) box.innerHTML = ''; const x = document.createElement('div'); x.className = 'ai-step ' + cls;
+  const ai = function (cls, who, text, at, rng, s, e, edited) { const box = $('ai'); if (!aiN) box.innerHTML = ''; const x = document.createElement('div'); x.className = 'ai-step ' + cls;
     x.innerHTML = `<span class="t">${h(String(at || '').slice(11, 19))}</span><span class="d">${h(DL[cls] || '·')}</span>` +
       `<span><span class="who">${h(who)}</span>${rng ? ` <span class="who rng">${h(rng)}</span>` : ''}<br><span class="why">${h(text)}</span></span>`;
     if ((cls === 'keep' || cls === 'drop') && s != null && e != null) { x.dataset.s = s; x.dataset.e = e; x.dataset.d = cls; x.classList.add('pick'); }
+    if (edited) x.classList.add('human');
     box.appendChild(x); if (++aiN > 300) box.removeChild(box.firstChild); box.scrollTop = box.scrollHeight; if (cls in tally) tally[cls]++;
     $('aiN').textContent = (tally.keep || tally.drop) ? 'KEEP ' + tally.keep + ' · DROP ' + tally.drop : aiN; };
   const frame = function (rel, strip) { const v = $('viewer'), im = document.createElement('img'); im.src = file(rel);
@@ -284,14 +285,20 @@ function jobPage(job) {
       .catch(function () { D.toast('다시 만들기 실패 — 연결', 'failed'); b.disabled = false; b.textContent = '다시 만들기'; }); };
 
   // ── 이벤트 흐름 ───────────────────────────────────────────────────
-  // 흐름이 소리 없이 멈추면(프록시·연결 끊김에 오류가 안 옴) 30초 뒤 마지막 seq 다음부터 다시 잇는다
-  let es = null, lastSeq = 0, lastAt = Date.now();
-  setInterval(function () { if (!done && es && Date.now() - lastAt > 30000) { es.close(); log({type: 'log', msg: '흐름 멈춤 — 다시 잇는 중'}); start(); } }, 5000);
+  // 흐름 다시 잇기. 원인(12-24 재현): studio 재시작 중 EventSource 가 다시 붙으면 앞단(tailscale serve)이 502 를 주고,
+  // EventSource 는 200 이 아닌 답이면 영영 닫힌다(readyState CLOSED, 자동 재접속 없음) → 화면이 그 자리에 멈춤.
+  // 그래서 ① 닫히면 마지막 seq 다음부터 1·2·4…초 간격으로 다시 붙고, ② 서버 ping(15초)이 45초 넘게 안 오면 죽은 연결로 보고 다시 붙는다.
+  let es = null, lastSeq = 0, lastAt = Date.now(), backoff = 1000, retryT = null;
+  const PING_DEAD_MS = 45000;
+  const reconnect = function (why) { if (done || retryT) return; if (es) es.close();
+    log({type: 'log', at: new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString(), msg: '연결 끊김(' + why + ') — ' + Math.round(backoff / 1000) + '초 뒤 #' + (lastSeq + 1) + '부터 다시 잇기'});
+    retryT = setTimeout(function () { retryT = null; start(); }, backoff); backoff = Math.min(backoff * 2, 16000); };
+  setInterval(function () { if (!done && es && !retryT && Date.now() - lastAt > PING_DEAD_MS) reconnect('ping 없음'); }, 5000);
   const start = function () {
     lastAt = Date.now();
     es = new EventSource(api + '/events' + (lastSeq ? '?after=' + lastSeq : ''));
     es.onmessage = function (e) { let ev; try { ev = JSON.parse(e.data); } catch (_) { return; }
-      lastAt = Date.now(); if (ev.seq) { if (ev.seq <= lastSeq) return; lastSeq = ev.seq; }
+      lastAt = Date.now(); backoff = 1000; if (ev.seq) { if (ev.seq <= lastSeq) return; lastSeq = ev.seq; }
       if (ev.kind) { $('kind').textContent = ev.kind; jobKind = ev.kind; } if (ev.engine) $('engine').textContent = ev.engine + (human ? ' · 사람 수정' : '');
       switch (ev.type) {
         case 'stage': if (stages[stages.length - 1] !== ev.stage) stages.push(ev.stage); stage = ev.stage; drawSteps(); status('running');
@@ -312,7 +319,7 @@ function jobPage(job) {
           if (s == null && ev.actor === '컷 계획') { const mm = /샷 (\d+)/.exec(ev.step || '');
             if (ev.decision === 'drop' && lastCut) { s = lastCut[0]; e2 = lastCut[1]; }
             else if (ev.decision === 'keep' && mm && plan && plan[+mm[1] - 1]) { s = plan[+mm[1] - 1].s; e2 = plan[+mm[1] - 1].e; } }
-          ai(ev.decision || '', ev.actor || 'AI', ev.reason || ev.msg || '', ev.at, ev.step || '', s, e2); break; }
+          ai(ev.decision || '', ev.actor || 'AI', ev.reason || ev.msg || '', ev.at, ev.step || '', s, e2, ev.edited); break; }
         case 'frame': if (ev.frame) frame(ev.frame); break;
       }
       if (ev.pct != null) pct(ev.pct, ev.eta_s);
@@ -324,7 +331,9 @@ function jobPage(job) {
         if (ev.type === 'done') { pct(100, 0); if (ev.out) { const u = h(file(ev.out)); $('result').innerHTML = /\.(mp4|webm)$/.test(ev.out) ?
           `<video controls playsinline src="${u}"></video>` : /\.(wav|mp3|flac)$/.test(ev.out) ? `<audio controls src="${u}"></audio>` : `<a href="${u}">${h(ev.out)}</a>`; } enableEdit(); }
         D.toast((ev.type === 'done' ? '완료 — ' : '멈춤 — ') + (ev.msg || ''), ev.type === 'done' ? 'done' : 'failed'); notify((ev.type === 'done' ? '완료: ' : '멈춤: ') + (ev.msg || '')); } };
-    es.onerror = function () { if (done) es.close(); };
+    es.addEventListener('ping', function () { lastAt = Date.now(); backoff = 1000; });
+    es.onopen = function () { lastAt = Date.now(); };
+    es.onerror = function () { if (done) { es.close(); return; } if (es.readyState === EventSource.CLOSED) reconnect('응답 오류'); };
   };
   // 작업 폴더가 아직 없으면(다시 만들기 직후) 실행기가 집을 때까지 기다린다
   const boot = function (tries) {
@@ -332,12 +341,13 @@ function jobPage(job) {
       $('kind').textContent = j.kind || ''; jobKind = j.kind || ''; $('engine').textContent = j.engine || ''; status(j.status || 'queued');
       human = j.requester === 'dabwayo-studio'; if (human) $('engine').textContent = (j.engine || '') + ' · 사람 수정';
       start();
-    }).catch(function () {
-      fetch('/api/live/rerun/' + job).then(function (r) { return r.ok ? r.json() : null; }).then(function (rr) {
+    }).catch(function (code) {
+      if (code !== 404) { $('steps').textContent = '연결 대기(' + (code || '네트워크') + ')'; return setTimeout(function () { boot(tries); }, 1500); }   // 재시작 중 502 등 — 없는 작업으로 보지 않음
+      fetch('/api/live/rerun/' + job).then(function (r) { return r.ok ? r.json() : (r.status === 404 ? null : Promise.reject(r.status)); }).then(function (rr) {
         if (rr && rr.error) { status('error'); $('steps').textContent = '다시 만들기 실패 — ' + rr.error; return; }
         if (!rr && tries > 3) { $('steps').textContent = '없는 작업'; return; }
         status('queued'); $('steps').textContent = '요청 접수 — 실행기 대기'; if (tries < 120) setTimeout(function () { boot(tries + 1); }, 700);
-      });
+      }).catch(function () { setTimeout(function () { boot(tries); }, 1500); });
     });
   };
   $('cancel').onclick = function () { fetch(api + '/cancel', {method: 'POST'}).then(function (r) { D.toast(r.ok ? '취소 요청 — 다음 단계 사이에 멈춘다' : '취소 실패', r.ok ? '' : 'failed'); }); };
