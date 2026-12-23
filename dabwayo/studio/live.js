@@ -171,10 +171,11 @@ function jobPage(job) {
     $('wave').innerHTML = `<path class="wave" d="${wavePath(peaks, srcDur)}"/>`; outLater(); };
   // A1: 처리 전(원본 피크를 계획대로 결과 시간축에 옮김, 윤곽) 위에 결과 파일의 실제 파형(채움)
   const outLater = function () { if (!outQ) { outQ = true; requestAnimationFrame(drawOut); } };
-  const drawOut = function () { outQ = false; if (!outDur) return; let html = '';
-    if (plan && ghosted && peaks.length) html += `<path class="wave-before" d="${wavePath(peaks, outDur, function (p) {
-      const x = plan.find(function (k) { return p.t >= k.s && p.t < k.e; }); return x && x.a != null ? x.a + (p.t - x.s) : null; })}"/>`;
-    if (peaksOut.length) html = `<path class="wave" d="${wavePath(peaksOut, outDur)}"/>` + html;
+  // 결과 파형이 온 작업만(옛 작업 A1 은 그대로). 피크는 가운데 시각이 든 조각으로 옮긴다
+  const drawOut = function () { outQ = false; if (!outDur || !peaksOut.length) return; $('a1').classList.add('a1');
+    let html = `<path class="wave" d="${wavePath(peaksOut, outDur)}"/>`;
+    if (plan && ghosted && peaks.length) html += `<path class="wave-before" d="${wavePath(peaks, outDur, function (p) { const m = p.t + p.dt / 2;
+      const x = plan.find(function (k) { return m >= k.s && m < k.e; }); return x && x.a != null ? x.a + (p.t - x.s) : null; })}"/>`;
     $('waveOut').innerHTML = html; };
   const mark = function (lane, cls, s, e, title) { const el = document.createElement('div'); el.className = cls; el.style.left = pctOf(s, srcDur) + '%';
     if (e != null) { el.style.width = Math.max(0.3, pctOf(e - s, srcDur)) + '%'; el.dataset.s = s; el.dataset.e = e; } if (title) el.title = title; $(lane).appendChild(el); return el; };
