@@ -238,11 +238,13 @@ _PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGA
 
 @pytest.mark.parametrize("path,body,headers,fail,want,ctype,args,absent", [
     ("/contract/v1/audio/speech", {"input": "안녕", "voice": "v1", "response_format": "mp3", "model": "x"}, {}, False,
-     200, "audio/mpeg", ["speech.tts", "--input", "안녕", "--voice", "v1"], ["--model"]),             # OpenAI 호환 — model 은 안 넘김
+     200, "audio/mpeg", ["speech.tts", "--input=안녕", "--voice=v1"], ["--model"]),             # OpenAI 호환 — model 은 안 넘김
     ("/contract/synthesize", {"text": "안녕", "voice": "ko-KR-SunHiNeural"}, {}, False,
-     200, "audio/wav", ["speech.tts", "--input", "안녕"], ["--voice"]),                                # 옛 계약 — edge 목소리 이름은 버림
+     200, "audio/wav", ["speech.tts", "--input=안녕"], ["--voice"]),                                # 옛 계약 — edge 목소리 이름은 버림
     ("/contract/generate", {"prompt": "boat", "mode": "i2v", "image_b64": _PNG, "num_frames": 49, "width": 512.0}, {}, False,
-     200, "video/mp4", ["gen.video", "--input", "boat", "--width", "512", "--frames", "49", "--image"], []),
+     200, "video/mp4", ["gen.video", "--input=boat", "--width=512", "--frames=49"], []),
+    ("/contract/v1/audio/speech", {"input": "--engine=paid-x"}, {}, False,
+     200, "audio/wav", ["speech.tts", "--input=--engine=paid-x"], ["--engine"]),                       # 글이 옵션이 되지 않음
     ("/contract/generate", {"prompt": "boat"}, {"X-Forwarded-For": "100.1.2.3"}, False, 403, None, None, None),   # tailscale 앞단 거친 요청
     ("/contract/v1/audio/speech", {"input": " "}, {}, False, 400, None, None, None),
     ("/contract/generate", {"prompt": "boat", "num_frames": True}, {}, False, 400, None, None, None),
@@ -256,7 +258,7 @@ def test_contract_shim_routes(studio, tmp_path, monkeypatch, path, body, headers
     fake.write_text(
         "import json,os,sys\na=sys.argv[1:]; json.dump(a, open(%r,'w'))\n"
         "if %r: print(json.dumps({'ok': False, 'error': 'boom'})); sys.exit(1)\n"
-        "out=a[a.index('--out')+1]; os.makedirs(os.path.dirname(out), exist_ok=True); open(out,'wb').write(b'BYTES')\n"
+        "out=[x for x in a if x.startswith('--out=')][0][6:]; os.makedirs(os.path.dirname(out), exist_ok=True); open(out,'wb').write(b'BYTES')\n"
         "print(json.dumps({'ok': True, 'out': out}))\n" % (str(argv_file), fail))
     monkeypatch.setenv("DABWAYO_LIVE_RERUN_CMD", json.dumps([__import__("sys").executable, str(fake), "run"]))
     monkeypatch.setenv("DABWAYO_OUTPUT", str(tmp_path / "out"))
@@ -273,12 +275,12 @@ def test_contract_shim_routes(studio, tmp_path, monkeypatch, path, body, headers
         return
     assert data == b"BYTES" and h["Content-Type"] == ctype
     argv = json.loads(argv_file.read_text())
-    assert argv[:len(args) + 1] == ["run"] + args and not set(absent) & set(argv)
+    assert argv[:len(args) + 1] == ["run"] + args and not [x for x in argv for a in absent if x.split("=")[0] == a]
     assert argv[-4:-1] == ["--job-id", argv[-3], "--requester"] and argv[-1] == "dabwayo-mcp"
-    out = argv[argv.index("--out") + 1]
+    out = [x for x in argv if x.startswith("--out=")][0][6:]
     assert out.startswith(str(live_dir / argv[-3]) + os.sep)                                 # 결과는 그 작업의 /live 폴더 안
-    if "--image" in argv:
-        img = argv[argv.index("--image") + 1]
+    if "image_b64" in body:
+        img = [x for x in argv if x.startswith("--image=")][0][8:]
         assert open(img, "rb").read()[:4] == b"\x89PNG" and img.startswith(str(tmp_path / "out" / "contract_inputs"))
     st, _, hb = _get(base + "/contract/health")
     assert st == 200 and json.loads(hb)["ok"] is True

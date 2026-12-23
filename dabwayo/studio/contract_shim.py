@@ -59,8 +59,9 @@ def _run(kind, args, out_name):
         _running += 1
     job = args.pop("_job", None) or secrets.token_hex(6)
     out = os.path.join(root, job, out_name)
-    argv = cmd + [kind] + [x for k, v in args.items() if v is not None for x in ("--" + k, str(v))] + \
-        ["--out", out, "--job-id", job, "--requester", "dabwayo-mcp"]
+    # 값은 「--이름=값」 한 덩어리로 — 사람 글이 '-' 로 시작해도 실행기가 옵션으로 읽지 않게
+    argv = cmd + [kind] + ["--%s=%s" % (k, v) for k, v in args.items() if v is not None] + \
+        ["--out=" + out, "--job-id", job, "--requester", "dabwayo-mcp"]
     try:
         p = subprocess.run(argv, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=TIMEOUT[kind])
     except subprocess.TimeoutExpired:
