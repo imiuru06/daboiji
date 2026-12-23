@@ -8,6 +8,10 @@
 const D = window.DBW, h = D.h, $ = function (i) { return document.getElementById(i); };
 D.mountShell('실시간');
 const ST = {queued:'대기', running:'진행 중', done:'완료', error:'실패', failed:'실패', cancelled:'취소됨', stale:'멈춤(갱신 없음)'};
+// 사람이 읽는 이름(원 이름은 title 로 남김). 모르는 값은 그대로 보인다.
+const KIND = {'edit.autocut': '자동 컷 편집', 'speech.tts': '음성 합성', 'caption.asr': '자막 만들기'};
+const STG = {engine: '엔진 실행', probe: '원본 읽기', waveform: '파형', analyze: '분석', plan: '컷 계획', render: '렌더', report: '정리', caption: '자막'};
+const kindName = function (k) { return KIND[k] || k || ''; }, stgName = function (x) { return STG[x] || x || ''; };
 const REDUCE = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
 const m = location.pathname.match(/^\/live\/([0-9a-f]{6,32})$/);
 
@@ -20,7 +24,7 @@ async function loadList() {
       const p = +j.pct || 0, s = j.status || 'queued', human = j.requester === 'dabwayo-studio';
       return `<a class="jobrow" href="/live/${h(j.job_id)}">
       <span class="st st--${h(s)}">${h(ST[s] || s)}</span>
-      <span><span class="k">${h(j.kind)}</span> <span class="sub">${h(j.engine || '')} · ${h(j.stage || '')}${human ? ' · 사람 수정' : ''}</span><br>
+      <span><span class="k" title="${h(j.kind)}">${h(kindName(j.kind))}</span> <span class="sub">${h(j.engine || '')} · ${h(stgName(j.stage))}${human ? ' · 사람 수정' : ''}</span><br>
       <span class="sub">${h(String(j.updated_at || j.started_at || '').slice(5, 19).replace('T', ' '))} · ${h(j.job_id)}</span></span>
       <span class="p">${Math.round(p)}%</span>
       <div class="progress ${s === 'done' ? 'done' : (s === 'error' || s === 'stale') ? 'failed' : ''}"><i style="transform:scaleX(${p / 100})"></i></div></a>`;
@@ -58,7 +62,8 @@ function jobPage(job) {
     $('bar').className = 'progress ' + (s === 'done' ? 'done' : (s === 'error' || s === 'stale') ? 'failed' : ''); $('vbadge').textContent = ST[s] || s; };
   const pct = function (p, eta) { if (p == null) return; $('fill').style.transform = 'scaleX(' + (p / 100) + ')'; $('pct').textContent = Math.round(p) + '%';
     $('eta').textContent = (eta != null && p < 100) ? '남음 ' + D.fmt(eta) : ''; };
-  const drawSteps = function () { $('steps').innerHTML = stages.map(function (s, i) { return `<span class="${i === stages.length - 1 && !done ? 'now' : 'past'}">${h(s)}</span>`; }).join(''); };
+  const setKind = function (k) { jobKind = k; $('kind').textContent = kindName(k); $('kind').title = k; };
+  const drawSteps = function () { $('steps').innerHTML = stages.map(function (s, i) { return `<span class="${i === stages.length - 1 && !done ? 'now' : 'past'}" title="${h(s)}">${h(stgName(s))}</span>`; }).join(''); };
   const log = function (ev) { const l = $('log'), x = document.createElement('div');
     x.textContent = String(ev.at || '').slice(11, 19) + '  ' + (ev.type === 'log' ? '' : '[' + ev.type + (ev.stage ? ' ' + ev.stage : '') + '] ') + (ev.msg || '');
     l.appendChild(x); if (++logN > 400) l.removeChild(l.firstChild); l.scrollTop = l.scrollHeight; };
@@ -168,7 +173,7 @@ function jobPage(job) {
   };
   window.addEventListener('resize', function () { measure(); rulers(); bars(); heads(); drawEdit(); linkQ(); miniQ(); });
 
-  const DL = {keep: 'KEEP', drop: 'DROP', tool: 'RUN'};
+  const DL = {keep: '남김', drop: '버림', tool: '실행'};
   const tally = {keep: 0, drop: 0};
   const ai = function (cls, who, text, at, rng, s, e, edited) { const box = $('ai'); if (!aiN) box.innerHTML = ''; const x = document.createElement('div'); x.className = 'ai-step ' + cls;
     x.innerHTML = `<span class="t">${h(String(at || '').slice(11, 19))}</span><span class="d">${h(DL[cls] || '·')}</span>` +
@@ -176,7 +181,7 @@ function jobPage(job) {
     if ((cls === 'keep' || cls === 'drop') && s != null && e != null) { x.dataset.s = s; x.dataset.e = e; x.dataset.d = cls; x.classList.add('pick'); }
     if (edited) x.classList.add('human');
     box.appendChild(x); if (++aiN > 300) box.removeChild(box.firstChild); box.scrollTop = box.scrollHeight; if (cls in tally) tally[cls]++;
-    $('aiN').textContent = (tally.keep || tally.drop) ? 'KEEP ' + tally.keep + ' · DROP ' + tally.drop : aiN; };
+    $('aiN').textContent = (tally.keep || tally.drop) ? '남김 ' + tally.keep + ' · 버림 ' + tally.drop : aiN; };
   const frame = function (rel, strip) { const v = $('viewer'), im = document.createElement('img'); im.src = file(rel);
     im.onload = function () { requestAnimationFrame(function () { im.classList.add('show'); }); const old = v.querySelectorAll('img'); if (old.length > 2) old[0].remove(); }; v.appendChild(im);
     if (strip === false) return; const s = document.createElement('img'); s.src = file(rel); s.loading = 'lazy'; $('strip').appendChild(s); $('strip').scrollLeft = 1e9; $('frameNote').textContent = ++frames; };
@@ -255,13 +260,13 @@ function jobPage(job) {
       v.animate(k, o); a.animate(k, o); }
     const g = $('ghost' + ev.i); if (g) g.remove(); if (ev.thumb) frame(ev.thumb, false);
     if (pair && pair.i === ev.i) v.classList.add('pairon');
-    $('tlNote').textContent = lane.querySelectorAll('.tl-clip').length + (plan ? ' / ' + plan.length : '') + ' clips'; };
+    $('tlNote').textContent = lane.querySelectorAll('.tl-clip').length + (plan ? ' / ' + plan.length : '') + ' 조각'; };
   // plan: 계획 샷을 결과 트랙에 흐린 윤곽으로 먼저 놓는다
   const ghosts = function () { if (ghosted || !plan || !outDur) return; ghosted = true; let at = 0;
     plan.forEach(function (x) { const g = document.createElement('div'); g.className = 'tl-ghost'; g.id = 'ghost' + x.i; g.dataset.i = x.i;
       g.style.left = pctOf(at, outDur) + '%'; g.style.width = Math.max(0.5, pctOf(x.e - x.s, outDur)) + '%'; x.a = at; x.b = at + (x.e - x.s);
       $('v1').appendChild(g); at += x.e - x.s; });
-    $('tlNote').textContent = '0 / ' + plan.length + ' clips'; outLater(); miniQ(); };
+    $('tlNote').textContent = '0 / ' + plan.length + ' 조각'; outLater(); miniQ(); };
   // render 중: 결과 위치 → 지금 조각(계획 k) → 원본 헤드도 그 조각 안 같은 자리로
   const renderAt = function (t) { if (!plan) return;
     const k = plan.find(function (x) { return x.a != null && t >= x.a && t < x.b; }) || (t >= outDur - 0.05 ? plan[plan.length - 1] : null);
@@ -373,10 +378,10 @@ function jobPage(job) {
     es = new EventSource(api + '/events' + (lastSeq ? '?after=' + lastSeq : ''));
     es.onmessage = function (e) { let ev; try { ev = JSON.parse(e.data); } catch (_) { return; }
       lastAt = Date.now(); backoff = 1000; if (ev.seq) { if (ev.seq <= lastSeq) return; lastSeq = ev.seq; } evT = Date.now(); if (/초째$/.test($('eta').textContent)) $('eta').textContent = '';
-      if (ev.kind) { $('kind').textContent = ev.kind; jobKind = ev.kind; } if (ev.engine) $('engine').textContent = ev.engine + (human ? ' · 사람 수정' : '');
+      if (ev.kind) { setKind(ev.kind); } if (ev.engine) $('engine').textContent = ev.engine + (human ? ' · 사람 수정' : '');
       switch (ev.type) {
         case 'stage': if (stages[stages.length - 1] !== ev.stage) { stages.push(ev.stage); stageT = Date.parse(ev.at) || Date.now(); } stage = ev.stage; drawSteps(); status('running');
-          ai('tool', (ev.engine || '실행기') + ' · ' + ev.stage, ev.msg || ev.stage + ' 시작', ev.at); if (ev.stage === 'render') autoZoom(); break;
+          ai('tool', (ev.engine || '실행기') + ' · ' + stgName(ev.stage), ev.msg || stgName(ev.stage) + ' 시작', ev.at); if (ev.stage === 'render') autoZoom(); break;
         case 'timeline': hasTL = true; layout(); measure();
           if (ev.duration) { srcDur = ev.duration; $('srcDurL').textContent = tc(srcDur); }
           if (ev.out_duration) { outDur = ev.out_duration; $('outDurL').textContent = tc(outDur) + (srcDur ? '  (−' + Math.round((1 - outDur / srcDur) * 100) + '%)' : ''); ghosts(); }
@@ -410,7 +415,8 @@ function jobPage(job) {
       if (ev.pos_s != null) { srcPos = ev.pos_s; heads(); $('vtc').textContent = tc(ev.pos_s); }
       if (ev.out_pos_s != null) { outPos = ev.out_pos_s; renderAt(outPos); heads(); $('vtc').textContent = tc(ev.out_pos_s); }
       if (['queued', 'log', 'done', 'error', 'cancelled', 'stale'].includes(ev.type)) log(ev);
-      if (['done', 'error', 'cancelled', 'stale'].includes(ev.type)) { done = true; status(ev.type); drawSteps(); $('cancel').disabled = true; es.close();
+      if (['done', 'error', 'cancelled', 'stale'].includes(ev.type)) { done = true; status(ev.type); drawSteps(); $('cancel').disabled = true; $('cancel').classList.add('hide'); es.close();
+        if (!hasTL && ev.msg) ai('tool', (ev.engine || '실행기') + ' · ' + ST[ev.type === 'error' ? 'error' : ev.type], ev.msg, ev.at);
         $('v1').querySelectorAll('.tl-ghost.on').forEach(function (g) { g.classList.remove('on'); }); showPair(null); $('follow').classList.add('hide'); heads();
         if (ev.type === 'done' && !ev.out) $('result').textContent = '결과 파일이 작업 폴더 밖에 있어 여기서는 재생하지 않는다';
         if (ev.type === 'done') { pct(100, 0); if (ev.out) { const u = h(file(ev.out)); $('result').innerHTML = /\.(mp4|webm)$/.test(ev.out) ?
@@ -424,7 +430,7 @@ function jobPage(job) {
   const boot = function (tries) {
     fetch(api).then(function (r) { return r.ok ? r.json() : Promise.reject(r.status); }).then(function (j) {
       boot.wait = 0;
-      $('kind').textContent = j.kind || ''; jobKind = j.kind || ''; layout(); $('engine').textContent = j.engine || ''; status(j.status || 'queued');
+      setKind(j.kind || ''); layout(); $('engine').textContent = j.engine || ''; status(j.status || 'queued');
       human = j.requester === 'dabwayo-studio'; if (human) $('engine').textContent = (j.engine || '') + ' · 사람 수정';
       start();
     }).catch(function (code) {

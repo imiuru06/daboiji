@@ -151,6 +151,7 @@ def test_theme_tokens_cover_live_page():
         assert not re.findall(r"#[0-9a-fA-F]{3,6}\b(?![\w-])", re.sub(r"&#\d+;|'#'|\"#\"|'&#'", "", src)), name
         missing = set(re.findall(r"var\((--[\w-]+)", src)) - defined
         assert not missing, (name, missing)
+        assert not re.findall(r"['\"](KEEP|DROP|RUN)\b", src), name   # unslop: 화면 라벨은 한국어(남김·버림·실행), 대문자 영어 라벨 없음
 
 
 
