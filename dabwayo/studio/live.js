@@ -416,7 +416,7 @@ function jobPage(job) {
       if (ev.out_pos_s != null) { outPos = ev.out_pos_s; renderAt(outPos); heads(); $('vtc').textContent = tc(ev.out_pos_s); }
       if (['queued', 'log', 'done', 'error', 'cancelled', 'stale'].includes(ev.type)) log(ev);
       if (['done', 'error', 'cancelled', 'stale'].includes(ev.type)) { done = true; status(ev.type); drawSteps(); $('cancel').disabled = true; $('cancel').classList.add('hide'); es.close();
-        if (!hasTL && ev.msg) ai('tool', (ev.engine || '실행기') + ' · ' + ST[ev.type === 'error' ? 'error' : ev.type], ev.msg, ev.at);
+        if (!hasTL && ev.msg) ai('tool', (ev.engine || '실행기') + ' · ' + (ST[ev.type] || ev.type), ev.msg, ev.at);
         $('v1').querySelectorAll('.tl-ghost.on').forEach(function (g) { g.classList.remove('on'); }); showPair(null); $('follow').classList.add('hide'); heads();
         if (ev.type === 'done' && !ev.out) $('result').textContent = '결과 파일이 작업 폴더 밖에 있어 여기서는 재생하지 않는다';
         if (ev.type === 'done') { pct(100, 0); if (ev.out) { const u = h(file(ev.out)); $('result').innerHTML = /\.(mp4|webm)$/.test(ev.out) ?
