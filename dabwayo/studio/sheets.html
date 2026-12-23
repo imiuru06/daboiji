@@ -163,13 +163,14 @@ function openPicker(kind, id){
   var box=document.getElementById("pick"); if(!box) return;
   if(box.dataset.open==="1"){ box.dataset.open=""; box.innerHTML=""; return; }
   box.dataset.open="1"; box.innerHTML='<p class="faint">불러오는 중…</p>';
-  var cursor=null, busy=false;
+  var cursor=null, busy=false, gen=String((+box.dataset.gen||0)+1); box.dataset.gen=gen;   // 이번 열림의 표
+  var mine=function(){ return box.dataset.open==="1" && box.dataset.gen===gen; };
   function more(){
     if(busy) return; busy=true;                       // 「더 보기」 두 번 눌러도 한 번만
     var mb=box.querySelector(".pickmore"); if(mb) mb.disabled=true;
     j("/api/assets?kind=image&sort=-created&limit=24"+(cursor?"&cursor="+encodeURIComponent(cursor):"")).then(function(d){
       busy=false;
-      if(box.dataset.open!=="1") return;              // 불러오는 사이 닫힘
+      if(!mine()) return;                              // 불러오는 사이 닫혔거나 다시 열림
       var g=box.querySelector(".pickgrid");
       if(!g){ box.innerHTML='<div class="pickgrid"></div>'; g=box.querySelector(".pickgrid"); }
       (d.items||[]).forEach(function(a){
@@ -182,7 +183,7 @@ function openPicker(kind, id){
       cursor=d.next_cursor;
       if(!(d.items||[]).length && !g.children.length) box.innerHTML='<p class="faint">라이브러리에 이미지가 아직 없습니다.</p>';
       else if(cursor){ var m=document.createElement("button"); m.type="button"; m.className="btn btn--ghost btn--sm pickmore"; m.textContent="더 보기"; m.onclick=more; box.appendChild(m); }
-    }).catch(function(){ busy=false; if(box.dataset.open==="1") box.innerHTML='<p class="err">라이브러리를 읽지 못했습니다.</p>'; });
+    }).catch(function(){ busy=false; if(mine()) box.innerHTML='<p class="err">라이브러리를 읽지 못했습니다.</p>'; });
   }
   more();
 }
