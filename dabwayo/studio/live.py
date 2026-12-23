@@ -11,7 +11,7 @@
 
 값은 환경변수(런처가 설정): DABWAYO_LIVE_DIR(없으면 기능 꺼짐), DABWAYO_LIVE_POLL_S(0.5),
 DABWAYO_LIVE_STALE_S(900, 이만큼 갱신 없으면 stale 로 흐름을 닫음), DABWAYO_LIVE_MAX_S(3600),
-DABWAYO_LIVE_PING_S(15, 연결 확인용 event: ping 간격 — 화면은 45초 넘게 없으면 다시 붙는다),
+DABWAYO_LIVE_PING_S(15, 연결 확인용 event: ping 간격 — 화면은 45초 넘게 없으면 다시 붙으므로 45 미만으로),
 DABWAYO_LIVE_RERUN_CMD(JSON argv, 없으면 「다시 만들기」 꺼짐 — 아래 rerun).
 경계: 읽기 + cancel.req 한 파일 쓰기. 「다시 만들기」는 작업을 직접 돌리지 않고, 런처가 준 계약 실행기 명령에
 작업 id·고친 shots·새 id 만 넘긴다(원본 경로는 실행기가 끝난 작업의 보고서에서 찾는다 — 다봐요는 경로를 모른다).

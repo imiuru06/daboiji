@@ -338,11 +338,18 @@ function jobPage(job) {
   // 작업 폴더가 아직 없으면(다시 만들기 직후) 실행기가 집을 때까지 기다린다
   const boot = function (tries) {
     fetch(api).then(function (r) { return r.ok ? r.json() : Promise.reject(r.status); }).then(function (j) {
+      boot.wait = 0;
       $('kind').textContent = j.kind || ''; jobKind = j.kind || ''; $('engine').textContent = j.engine || ''; status(j.status || 'queued');
       human = j.requester === 'dabwayo-studio'; if (human) $('engine').textContent = (j.engine || '') + ' · 사람 수정';
       start();
     }).catch(function (code) {
-      if (code !== 404) { $('steps').textContent = '연결 대기(' + (code || '네트워크') + ')'; return setTimeout(function () { boot(tries); }, 1500); }   // 재시작 중 502 등 — 없는 작업으로 보지 않음
+      if (code !== 404) {   // 재시작 중 502 등 — 없는 작업으로 보지 않음. 간격을 늘려 가며 약 5분까지 기다린다
+        const n = (boot.wait = (boot.wait || 0) + 1);
+        if (n > 40) { status('error'); $('steps').textContent = '연결 실패 — 새로 고침으로 다시 시도'; return; }
+        $('steps').textContent = '연결 대기(' + (typeof code === 'number' ? code : '네트워크') + ')';
+        return setTimeout(function () { boot(tries); }, Math.min(1500 * n, 10000));
+      }
+      boot.wait = 0;
       fetch('/api/live/rerun/' + job).then(function (r) { return r.ok ? r.json() : (r.status === 404 ? null : Promise.reject(r.status)); }).then(function (rr) {
         if (rr && rr.error) { status('error'); $('steps').textContent = '다시 만들기 실패 — ' + rr.error; return; }
         if (!rr && tries > 3) { $('steps').textContent = '없는 작업'; return; }
