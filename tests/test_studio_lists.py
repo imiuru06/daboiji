@@ -380,6 +380,7 @@ def test_ia2b_live_uses_single_shell(studio):
     ("/library/storyboards", b'id="seg"'), ("/a/ast_00ab", b'id="seg"'),
     ("/library/characters/char_1a2b", b"DEEP_KIND"), ("/library/props/prop_9", b"DEEP_KIND"), ("/p/abc123/sheets", b"DEEP_KIND"),
     ("/library/storyboards/sb_12ab", b"/library/storyboards/"), ("/system", "엔진·도구".encode()),
+    ("/system/", "엔진·도구".encode()), ("/library/sheets", b"DEEP_KIND"),
 ])
 def test_ia3_pages(studio, path, page):
     base, _, _ = studio
@@ -415,3 +416,14 @@ def test_ia3_pages_use_tokens(name):
     src = open(os.path.join(os.path.dirname(__file__), "..", "dabwayo", "studio", name), encoding="utf-8").read()
     assert not re.search(r"(?<![&\w])#[0-9a-fA-F]{3,8}\b", src)
     assert "/shell.js" in src and "themeBtn" not in src
+
+
+def test_ia3_review_fixes_static():
+    """IA-3 검토: 지운 #projHint 참조 없음, 칸 클릭이 section 을 미리 바꾸지 않음, 굵기 ≤500."""
+    import re as _re
+    d = os.path.join(os.path.dirname(__file__), "..", "dabwayo", "studio")
+    rd = lambda n: open(os.path.join(d, n), encoding="utf-8").read()
+    assert "projHint" not in rd("sheets.html")
+    assert "section = a.dataset.s" not in rd("library.html")
+    for n in ("sheets.html", "board.html", "library.html", "dashboard.html"):
+        assert not _re.search(r"font-weight:\s*[6-9]\d\d", rd(n)), n

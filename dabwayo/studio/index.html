@@ -185,7 +185,7 @@
 <script>
   function openSheets(){
     var pid=(document.getElementById('proj')||{}).value||'';
-    document.getElementById('sheetsFrame').src=pid?('/p/'+pid+'/sheets?embed=1'):'/library/characters';
+    document.getElementById('sheetsFrame').src=pid?('/p/'+pid+'/sheets?embed=1'):'/library/sheets?embed=1';
     document.getElementById('sheetsCtx').textContent = pid ? ('project '+pid) : '(프로젝트 미선택)';
     document.getElementById('sheetsOverlay').classList.add('open');
   }

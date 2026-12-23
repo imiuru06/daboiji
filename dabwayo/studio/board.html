@@ -12,10 +12,10 @@
   .panel{ margin-bottom:16px; }
   .sb{ border:1px solid var(--line); border-radius:var(--radius); padding:10px 12px; cursor:pointer; margin-bottom:8px; background:var(--surface); }
   .sb:hover{ border-color:var(--line-strong); } .sb.sel{ border-color:var(--accent); box-shadow:0 0 0 1px var(--accent); }
-  .sb .nm{ font-weight:600; font-size:var(--t-sm); } .sb .sub{ color:var(--fg-faint); font-size:var(--t-xs); font-variant-numeric:tabular-nums; }
+  .sb .nm{ font-weight:500; font-size:var(--t-sm); } .sb .sub{ color:var(--fg-faint); font-size:var(--t-xs); font-variant-numeric:tabular-nums; }
   .scene{ border:1px solid var(--line); border-radius:var(--radius); margin-bottom:14px; overflow:hidden; }
   .scene__head{ display:flex; align-items:center; gap:8px; padding:9px 12px; background:var(--surface-2); border-bottom:1px solid var(--line); }
-  .scene__head .nm{ font-weight:650; font-size:var(--t-sm); }
+  .scene__head .nm{ font-weight:500; font-size:var(--t-sm); }
   .shots{ display:grid; grid-template-columns:repeat(auto-fill,minmax(210px,1fr)); gap:10px; padding:12px; }
   .shot{ border:1px solid var(--line); border-radius:var(--radius-sm); padding:10px; background:var(--inset); }
   .shot .p{ font-size:var(--t-sm); } .shot .binds{ margin-top:6px; display:flex; flex-wrap:wrap; gap:5px; }
@@ -143,7 +143,7 @@ function openSB(id){
           rz.textContent="prompt: "+(r.prompt||"")+"\nrefs: "+JSON.stringify(r.reference_images)+"\nmode: "+r.mode; }); };
     });
     loadCast(id);
-  });
+  }).catch(function(){ APP.title("스토리보드"); document.getElementById("detail").innerHTML='<p class="err">이 스토리보드를 열 수 없습니다 — <a href="/library/storyboards">목록으로</a></p>'; });
 }
 function addScene(){ var n=document.getElementById("scName").value.trim();
   j("/api/storyboards/"+CUR+"/scene",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({name:n})})

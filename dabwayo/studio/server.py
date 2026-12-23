@@ -664,11 +664,12 @@ class Handler(BaseHTTPRequestHandler):
         if path in ("/library", "/library/") or re.match(r"^/library/(characters|environments|props|storyboards)/?$", path) \
                 or re.match(r"^/a/ast_[0-9a-f]+/?$", path):
             return self._page("library.html")
-        if re.match(r"^/library/(characters|environments|props)/[A-Za-z0-9_]+/?$", path) or re.match(r"^/p/[0-9a-f]+/sheets/?$", path):
+        if re.match(r"^/library/(characters|environments|props)/[A-Za-z0-9_]+/?$", path) or re.match(r"^/p/[0-9a-f]+/sheets/?$", path) \
+                or path in ("/library/sheets", "/library/sheets/"):
             return self._page("sheets.html")
         if re.match(r"^/library/storyboards/sb_[0-9a-f]+/?$", path):
             return self._page("board.html")
-        if path == "/system":
+        if path in ("/system", "/system/"):
             return self._page("dashboard.html")
         if path in ("/dashboard", "/dashboard.html"):
             return self._redirect("/system")

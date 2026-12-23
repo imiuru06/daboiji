@@ -103,7 +103,7 @@
   q.addEventListener("input", function () { clearTimeout(q._t); q._t = setTimeout(function () { Q.set({ q: q.value.trim() }); startList(); }, 250); });
   document.getElementById("seg").addEventListener("click", function (e) {
     var a = e.target.closest("a[data-s]"); if (!a) return; e.preventDefault();
-    history.pushState({ inapp: 1 }, "", a.getAttribute("href")); q.value = ""; section = a.dataset.s; split.dataset.mode = "list"; route();
+    history.pushState({ inapp: 1 }, "", a.getAttribute("href")); q.value = ""; split.dataset.mode = "list"; route();
   });
   listEl.addEventListener("click", function (e) {
     var a = e.target.closest("a[data-aid]"); if (!a || e.metaKey || e.ctrlKey) return;

@@ -13,7 +13,7 @@
   .panel{ margin-bottom:16px; }
   .stack{ display:flex; flex-direction:column; gap:14px; }
   .variant{ border:1px solid var(--line); border-radius:var(--radius); padding:10px 12px; background:var(--inset); }
-  .variant .vh{ font-weight:600; font-size:var(--t-sm); }
+  .variant .vh{ font-weight:500; font-size:var(--t-sm); }
   .variant .vf{ color:var(--fg-muted); font-size:var(--t-xs); margin-top:2px; }
   .shot{ border-top:1px solid var(--line); padding:14px 0; }
   .shot:first-of-type{ border-top:0; }
@@ -41,6 +41,8 @@
   .vrow{ display:flex; align-items:center; justify-content:space-between; gap:8px; }
   .vdel,.refdel{ color:var(--danger); }
   .danger-zone{ margin-top:18px; padding-top:12px; border-top:1px solid var(--line); }
+  /* app.css .thumb(목록 행용 64×40)이 카드 썸네일을 납작하게 만들지 않게; 굵기는 500까지 */
+  .card .thumb{ height:auto; } .card .cap .nm{ font-weight:500; }
 </style>
 </head>
 <body data-tab="library">
@@ -184,7 +186,7 @@ function openDetail(kind, id){
         if(files.length) dropFiles(kind, r.id, files);
       };
     }
-    d.scrollIntoView({behavior:"smooth", block:"nearest"});
+    d.scrollIntoView({behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block:"nearest"});
   });
 }
 function fileToB64(file){ return new Promise(function(res,rej){ var r=new FileReader();
@@ -244,7 +246,6 @@ function optionList(kind){
 function renderStoryboard(){
   if(!PROJECT) return;
   document.getElementById("sbPanel").style.display="block";
-  document.getElementById("projHint").textContent="project "+PROJECT;
   j("/api/projects/"+PROJECT+"/storyboard").then(function(d){
     document.getElementById("sbN").textContent = d.count ? d.count+" shots" : "";
     var host=document.getElementById("sbList");
