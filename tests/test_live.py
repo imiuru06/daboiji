@@ -115,6 +115,9 @@ def test_files_range_and_path_guard(studio):
     st, h, body = _get(base + "/live-files/abc123/out.mp4")
     assert st == 200 and len(body) == 1024 and h["Accept-Ranges"] == "bytes"
     assert _get(base + "/live-files/abc123/frames/a.jpg")[1]["Content-Type"] == "image/jpeg"
+    (live_dir / "abc123" / "result.srt").write_text("1\n00:00:00,000 --> 00:00:01,000\n<b>자막</b>\n", encoding="utf-8")
+    st, h, body = _get(base + "/live-files/abc123/result.srt")   # 자막 작업 결과(12-24 정식 주소에서 404 였음)
+    assert st == 200 and h["Content-Type"].startswith("text/plain") and h["X-Content-Type-Options"] == "nosniff"
     for bad in ("/live-files/abc123/events.jsonl", "/live-files/abc123/..%2Fjob.json", "/live-files/ZZ/out.mp4",
                 "/live-files/abc123/frames/sub/x.jpg", "/api/live/../x"):
         assert _get(base + bad)[0] == 404, bad

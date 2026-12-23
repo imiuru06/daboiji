@@ -31,7 +31,8 @@ JOB_RX = re.compile(r"^[0-9a-f]{6,32}$")
 REL_RX = re.compile(r"^(frames/)?[A-Za-z0-9_.-]{1,120}$")
 MIME = {".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png", ".webp": "image/webp",
         ".mp4": "video/mp4", ".webm": "video/webm", ".wav": "audio/wav", ".mp3": "audio/mpeg",
-        ".flac": "audio/flac", ".json": "application/json"}
+        ".flac": "audio/flac", ".json": "application/json",
+        ".srt": "text/plain; charset=utf-8", ".vtt": "text/vtt; charset=utf-8"}   # 자막 작업(caption.asr) 결과 — 받기 링크
 TERMINAL = ("done", "error", "cancelled")
 
 
