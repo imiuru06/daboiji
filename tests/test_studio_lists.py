@@ -281,3 +281,13 @@ def test_head_mirrors_get_without_body(studio, path):
     gst, gh, gbody = _req(base + path)
     hst, hh, hbody = _req(base + path, method="HEAD")
     assert hst == gst == 200 and hbody == b"" and int(hh["Content-Length"]) == len(gbody)
+
+
+@pytest.mark.parametrize("created", [float("nan"), 1e30, -5, "not a date", None])
+def test_corrupt_created_keeps_asset_listed(studio, created):
+    base, _, _ = studio
+    from dabwayo import assets
+    with open(os.path.join(assets.assets_dir(), "ast_00aa.json"), "w") as f:
+        f.write(json.dumps({"id": "ast_00aa", "kind": "image", "role": "r", "created": created}))
+    st, d = _j(base + "/api/assets?limit=10&sort=-created")
+    assert st == 200 and d["total"] == 1 and d["items"][0]["created"] is None

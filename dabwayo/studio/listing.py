@@ -19,6 +19,7 @@ stat 으로 매번 확인하므로 낡은 값이 나가지 않는다. 지워진 
 from __future__ import annotations
 
 import base64
+import math
 import json
 import os
 import threading
@@ -85,7 +86,8 @@ def summaries(dirpath: str, summarize: Callable[[str, dict, os.stat_result], Opt
 def _parse_time(v) -> Optional[float]:
     """기록 속 시각(숫자 epoch 또는 'YYYY-MM-DD HH:MM:SS'·ISO 8601) → epoch, 못 읽으면 None."""
     if isinstance(v, (int, float)) and not isinstance(v, bool):
-        return float(v)
+        f = float(v)
+        return f if math.isfinite(f) and 0 <= f < 4102444800 else None   # 2100년 넘으면 깨진 값
     if isinstance(v, str) and v:
         try:
             return datetime.fromisoformat(v.replace("Z", "+00:00")).timestamp()
