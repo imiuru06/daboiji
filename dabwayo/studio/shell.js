@@ -92,7 +92,8 @@
       foot.innerHTML = '<button class="btn btn--quiet" type="button">더 보기</button>';
       foot.firstChild.onclick = more;
       /* 한 쪽을 붙인 뒤에도 끝이 화면 안이면 관찰자가 다시 안 불리므로 직접 이어 부른다 */
-      if (io && foot.getBoundingClientRect().top < window.innerHeight + 400) setTimeout(more, 0);
+      /* 숨은 칸(display:none)은 크기가 0 이라 화면 안처럼 재어지므로 보일 때만 */
+      if (io && foot.offsetParent !== null && foot.getBoundingClientRect().top < window.innerHeight + 400) setTimeout(more, 0);
     }
     function more() {
       if (busy || done) return;
@@ -113,7 +114,8 @@
       });
     }
     if (io) io.observe(foot);
-    var api = { reset: function () { gen++; cursor = null; done = false; busy = false; el.innerHTML = ""; more(); } };
+    var api = { reset: function () { gen++; cursor = null; done = false; busy = false; el.innerHTML = ""; more(); },
+                destroy: function () { gen++; if (io) io.disconnect(); foot.remove(); } };
     api.reset();
     return api;
   };

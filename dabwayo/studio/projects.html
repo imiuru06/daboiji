@@ -78,7 +78,9 @@
       '</dd><dt>길이</dt><dd>' + h(s.duration != null ? A.dur(s.duration) : "—") + '</dd><dt>트랙</dt><dd>' + tracks.length +
       " · 클립 " + clips + '</dd><dt>id</dt><dd class="mono">' + h(s.id || cur) + "</dd></dl>";
   }
+  var resPager = null;
   function tabBody(tab, s) {
+    if (resPager) { resPager.destroy(); resPager = null; }
     var box = document.getElementById("tabbody");
     if (tab === "overview") { box.innerHTML = facts(s); return; }
     if (tab === "board") {
@@ -105,7 +107,7 @@
     }
     if (tab === "results") {
       box.innerHTML = '<div class="grid3" id="res"></div>';
-      A.pager({ el: document.getElementById("res"), url: function () { return "/api/assets?sort=-updated&project=" + cur; }, limit: 30,
+      resPager = A.pager({ el: document.getElementById("res"), url: function () { return "/api/assets?sort=-updated&project=" + cur; }, limit: 30,
         empty: '<p class="empty">이 프로젝트에 연결된 결과가 없습니다</p>',
         row: function (a) { var md = !a.file ? "" : a.kind === "video" ? '<video muted playsinline preload="metadata" src="' + h(a.file) + '#t=0.5"></video>'
           : a.kind === "image" ? '<img loading="lazy" alt="" src="' + h(a.file) + '">' : "";
@@ -157,15 +159,18 @@
     var m = location.pathname.match(/^\/p\/([0-9a-f]+)\/?$/);
     if (m) { showDetail(m[1]); }
     else { cur = null; split.dataset.mode = "list"; A.title("프로젝트");
+      if (resPager) { resPager.destroy(); resPager = null; }
+      document.querySelectorAll("#list a[aria-current]").forEach(function (a) { a.removeAttribute("aria-current"); });
       document.getElementById("detail").innerHTML = '<div class="pane-pad empty">왼쪽에서 프로젝트를 고르세요</div>'; }
     var back = document.querySelector(".app-bar__back");
     if (back) back.style.display = m && !A.wide() ? "" : "none";
   }
-  window.addEventListener("popstate", route);
-  /* 휴대폰 상세에서는 목록을 안 그린다(화면 하나) — 넓어지거나 목록으로 돌아올 때 그린다 */
-  if (!m0 || A.wide()) startList();
-  else window.addEventListener("popstate", function once() { if (!pager) startList(); });
+  /* 휴대폰 상세에서는 목록을 안 그린다(화면 하나) — 목록이 보이게 될 때(뒤로·화면이 넓어짐) 처음 그린다 */
+  function ensureList() { if (!pager && (split.dataset.mode === "list" || A.wide())) startList(); }
+  window.addEventListener("popstate", function () { route(); ensureList(); });
+  window.matchMedia("(min-width:900px)").addEventListener("change", function () { route(); ensureList(); });
   route();
+  ensureList();
 })();
 </script>
 </body>
