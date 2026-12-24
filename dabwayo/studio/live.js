@@ -10,7 +10,7 @@ D.mountShell('실시간');
 const ST = {queued:'대기', waiting:'GPU 대기', running:'진행 중', done:'완료', error:'실패', failed:'실패', cancelled:'취소됨', stale:'멈춤(갱신 없음)'};
 // 사람이 읽는 이름(원 이름은 title 로 남김). 모르는 값은 그대로 보인다.
 const KIND = {'edit.autocut': '자동 컷 편집', 'speech.tts': '음성 합성', 'caption.asr': '자막 만들기', 'gen.image': '그림 생성', 'gen.video': '영상 생성'};
-const STG = {engine: '엔진 실행', probe: '원본 읽기', waveform: '파형', analyze: '분석', plan: '컷 계획', render: '렌더', report: '정리', caption: '자막', transcribe: '받아 적기', generate: '생성', upload: '그림 올림', gpu_wait: 'GPU 대기'};
+const STG = {engine: '엔진 실행', probe: '원본 읽기', waveform: '파형', analyze: '분석', plan: '컷 계획', render: '렌더', report: '정리', caption: '자막', transcribe: '받아 적기', generate: '생성', upload: '그림 올림', gpu_wait: 'GPU 대기', load: '모델 불러오기', sample: '샘플링'};
 const kindName = function (k) { return KIND[k] || k || ''; }, stgName = function (x) { return STG[x] || x || ''; };
 const REDUCE = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
 const m = location.pathname.match(/^\/live\/([0-9a-f]{6,32})$/);
@@ -55,7 +55,7 @@ function jobPage(job) {
   $('listView').classList.add('hide'); $('jobView').classList.remove('hide'); $('jid').textContent = job;
   const api = '/api/live/' + job, file = function (rel) { return '/live-files/' + job + '/' + String(rel).split('/').map(encodeURIComponent).join('/'); };
   let stages = [], stage = '', done = false, logN = 0, aiN = 0, srcDur = 0, outDur = 0, peaks = [], peaksOut = [], caps = [], proxy = null, frames = 0, waveQ = false, outQ = false,
-      plan = null, ghosted = false, srcPos = 0, outPos = 0, jobKind = '', clips = {}, lastCut = null, human = false, lastStep = '';
+      plan = null, ghosted = false, srcPos = 0, outPos = 0, jobKind = '', clips = {}, lastCut = null, human = false, lastStep = '', loadExp = null, loadAi = null;
   const pctOf = function (t, d) { return d > 0 ? Math.max(0, Math.min(100, t / d * 100)) : 0; };
   const tc = function (s) { s = Math.max(0, +s || 0); const mm = Math.floor(s / 60), ss = (s % 60); return String(mm).padStart(2, '0') + ':' + ss.toFixed(1).padStart(4, '0'); };
   const status = function (s) { $('status').textContent = ST[s] || s; $('status').className = 'st st--' + s;
@@ -183,7 +183,7 @@ function jobPage(job) {
     if ((cls === 'keep' || cls === 'drop') && s != null && e != null) { x.dataset.s = s; x.dataset.e = e; x.dataset.d = cls; x.classList.add('pick'); }
     if (edited) x.classList.add('human');
     box.appendChild(x); if (++aiN > 300) box.removeChild(box.firstChild); box.scrollTop = box.scrollHeight; if (cls in tally) tally[cls]++;
-    $('aiN').textContent = (tally.keep || tally.drop) ? '남김 ' + tally.keep + ' · 버림 ' + tally.drop : aiN; };
+    $('aiN').textContent = (tally.keep || tally.drop) ? '남김 ' + tally.keep + ' · 버림 ' + tally.drop : aiN; return x; };
   const frame = function (rel, strip) { const v = $('viewer'), im = document.createElement('img'); im.src = file(rel);
     im.onload = function () { requestAnimationFrame(function () { im.classList.add('show'); }); const old = v.querySelectorAll('img'); if (old.length > 2) old[0].remove(); }; v.appendChild(im);
     if (strip === false) return; const s = document.createElement('img'); s.src = file(rel); s.loading = 'lazy'; $('strip').appendChild(s); $('strip').scrollLeft = 1e9; $('frameNote').textContent = ++frames; };
@@ -215,7 +215,8 @@ function jobPage(job) {
   const layout = function () { const cut = jobKind === 'edit.autocut';
     $('secTL').classList.toggle('hide', !cut && !hasTL); $('secPreview').classList.toggle('hide', !cut && !frames); };
   const quiet = setInterval(function () { if (done) { clearInterval(quiet); return; }
-    if (stage && stageT && Date.now() - evT > 3000) $('eta').textContent = stage + ' ' + Math.round((Date.now() - stageT) / 1000) + '초째'; }, 1000);
+    if (stage && stageT && Date.now() - evT > 3000) { const n = Math.round((Date.now() - stageT) / 1000);   // 기록 없는 동안 단계 경과
+      $('eta').textContent = stage === 'load' ? '모델 불러오는 중 ' + n + '초째' + (loadExp ? ' · 예상 ' + D.fmt(loadExp) : '') : stgName(stage) + ' ' + n + '초째'; } }, 1000);
   // 완료 뒤 원본/결과 A/B — 같은 순간끼리(계획의 조각 a↔s). 원본은 실행기가 만든 저해상 사본(proxy 이벤트)
   let abMode = 'out';        // 지금 재생기가 보이는 쪽 — 결과 시간축 이동(seek)은 원본일 때 원본 시각으로 바꿔 간다
   const outToSrc = function (t) { if (!plan) return null; const k = plan.find(function (x) { return x.a != null && t >= x.a && t < x.b; });
@@ -383,7 +384,10 @@ function jobPage(job) {
       if (ev.kind) { setKind(ev.kind); } if (ev.engine) $('engine').textContent = ev.engine + (human ? ' · 사람 수정' : '');
       switch (ev.type) {
         case 'stage': if (stages[stages.length - 1] !== ev.stage) { stages.push(ev.stage); stageT = Date.parse(ev.at) || Date.now(); } stage = ev.stage; drawSteps(); status(ev.stage === 'gpu_wait' ? 'waiting' : 'running');
-          ai('tool', (ev.engine || '실행기') + ' · ' + stgName(ev.stage), ev.msg || stgName(ev.stage) + ' 시작', ev.at); if (ev.stage === 'render') autoZoom(); break;
+          { const row = ai('tool', (ev.engine || '실행기') + ' · ' + stgName(ev.stage), ev.msg || stgName(ev.stage) + ' 시작', ev.at);
+            if (ev.stage === 'load') { loadExp = ev.expect_s || null; loadAi = row; } else loadAi = null; }   // 불러오는 동안 이 줄을 n초째로 갱신
+          if (ev.stage === 'render') autoZoom(); break;
+        case 'log': if (loadAi && stage === 'load' && /^모델 불러오는 중/.test(ev.msg || '')) loadAi.querySelector('.why').textContent = ev.msg; break;
         case 'timeline': hasTL = true; layout(); measure();
           if (ev.duration) { srcDur = ev.duration; $('srcDurL').textContent = tc(srcDur); }
           if (ev.out_duration) { outDur = ev.out_duration; $('outDurL').textContent = tc(outDur) + (srcDur ? '  (−' + Math.round((1 - outDur / srcDur) * 100) + '%)' : ''); ghosts(); }

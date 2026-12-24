@@ -29,12 +29,13 @@
   A.mount({ title: "" });
   document.getElementById("app-actions").innerHTML = '<a href="/system" style="font-size:var(--t-sm)">엔진·도구</a>';
 
+  var STG = { engine: "엔진 실행", generate: "생성", gpu_wait: "GPU 대기", load: "모델 불러오기", sample: "샘플링", upload: "그림 올림" };
   function jobRow(j) {
     var s = j.status || "queued", p = Math.max(0, Math.min(100, +j.pct || 0));
     var label = { running: "진행", queued: "대기", waiting: "GPU 대기", done: "완료", failed: "실패", error: "실패", cancelled: "취소" }[s] || s;
     return '<li><a class="row-a" href="/live/' + h(j.job_id) + '"><span class="t"><b>' + h(j.kind || "작업") +
       (j.engine ? ' <span class="faint">· ' + h(j.engine) + "</span>" : "") + '</b><small><span class="stt stt--' + h(s) + '">' + h(label) +
-      "</span> · " + h(j.stage || "") + (s === "running" ? " · " + Math.round(p) + "%" : " · " + h(A.when(j.updated_at))) + "</small>" +
+      "</span> · " + h(STG[j.stage] || j.stage || "") + (s === "running" ? " · " + Math.round(p) + "%" : " · " + h(A.when(j.updated_at))) + "</small>" +
       (s === "running" ? '<div class="bar1"><i style="transform:scaleX(' + (p / 100) + ')"></i></div>' : "") +
       '</span><span class="go">›</span></a></li>';
   }
