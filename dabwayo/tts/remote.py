@@ -54,8 +54,10 @@ class RemoteTTSProvider(VoiceProvider):
         except Exception as e:  # noqa: BLE001
             raise TTSError(f"remote TTS failed: {e}") from e
         # 출처에는 요청값이 아니라 서버가 알려 준 실제 값을 적는다(X-Voice 빈 값 = 엔진 기본, 없으면 요청값)
+        from urllib.parse import unquote
         got_voice = r.headers.get("X-Voice")
-        engine = r.headers.get("X-Engine")
+        got_voice = unquote(got_voice) if got_voice is not None else None
+        engine = unquote(r.headers.get("X-Engine") or "")
         fmt = _CT_EXT.get((r.headers.get("Content-Type") or "").split(";")[0].strip().lower()) or ext or "mp3"
         res = {"path": out_path, "provider": "remote",
                "voice": (got_voice or "default") if got_voice is not None else (voice or "default"), "format": fmt}

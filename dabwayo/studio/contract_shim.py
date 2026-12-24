@@ -6,7 +6,7 @@
                                   → 소리 바이트. model 은 받지만 쓰지 않는다(엔진·모델은 AIStack 설정 값).
   POST /contract/synthesize       옛 RemoteTTSProvider 계약 {text, voice?, format?(mp3 기본·wav·flac)} → 소리 바이트(옛 provider 처럼 기본 mp3).
                                   voice 는 엔진에 넘기되, 퇴역한 edge_tts 목소리 이름(ko-KR-SunHiNeural 꼴)은 버리고 엔진 기본 목소리로.
-  응답 머리 X-Engine·X-Voice = 실제로 쓴 엔진·목소리(X-Voice 빈 값 = 엔진 기본) — 받는 쪽이 출처에 요청값 대신 이것을 적는다.
+  응답 머리 X-Engine·X-Voice = 실행기 결과의 실제 엔진·화자(퍼센트 인코딩, X-Voice 빈 값 = 화자를 안 받는 엔진·기본) — 받는 쪽이 출처에 요청값 대신 이것을 적는다.
   POST /contract/generate         옛 RemoteHTTPProvider 계약 {prompt, mode, image_b64?, width, height, seed, num_frames, fps} → mp4 바이트(gen.video).
   GET  /contract/health           {"ok": true, ...}
 실행은 런처가 준 계약 실행기 명령(DABWAYO_LIVE_RERUN_CMD — 다시 만들기와 같은 명령)에 종류·값·새 작업 id 만 넘긴다.
@@ -28,6 +28,7 @@ import re
 import secrets
 import subprocess
 import threading
+from urllib.parse import quote
 
 from . import live
 
@@ -114,7 +115,9 @@ def _run(kind, args, out_name):
     if not fp:
         return 502, {"error": "결과가 작업 폴더에 없음", "job_id": job}, None, None
     with open(fp, "rb") as f:
-        return 200, f.read(), ctype, {"X-Engine": str(res.get("engine") or ""), "X-Voice": str(args.get("voice") or "")}
+        # 머리 값은 실행기가 알려 준 실제 값(화자 안 받는 엔진이면 "") — ASCII 로 퍼센트 인코딩(한글·줄바꿈이 응답을 깨지 않게)
+        return 200, f.read(), ctype, {"X-Engine": quote(str(res.get("engine") or ""), safe=""),
+                                      "X-Voice": quote(str(res.get("voice") or ""), safe="")}
 
 
 def speech(body, legacy=False):
