@@ -11,6 +11,10 @@
 결과 파일은 그 작업의 /live 폴더 안(result.*)이라 화면에서 진행·미리보기가 보이고 자산으로도 남는다 — 지울 임시 파일이 없다.
 i2v 첫 그림만 DABWAYO_OUTPUT/contract_inputs/<작업 id>.png 에 남긴다(지우지 않음).
 경계: 로컬 호출만 받는다 — 앞단 프록시(tailscale serve)를 거친 요청(X-Forwarded-For·Tailscale-* 머리)은 403.
+POST 는 Content-Type: application/json 만(415) — 이 맥의 아무 브라우저 페이지가 text/plain 으로 몰래 작업을 띄우지 못하게
+(교차 출처 JSON 요청은 사전 확인(OPTIONS)을 부르는데 서버가 OPTIONS 를 받지 않는다).
+시간 초과면 작업 폴더에 취소(cancel.req)를 먼저 남겨 실행기가 엔진(ComfyUI 등)을 스스로 멈추게 하고, 그래도 안 끝나면 끊는다.
+옛 /synthesize 는 늘 wav 를 돌려준다(폴백 엔진이 wav 만 냄) — 받는 쪽 파일 이름이 .mp3 여도 ffmpeg 는 내용으로 읽는다.
 """
 from __future__ import annotations
 
@@ -26,6 +30,8 @@ from . import live
 MAX_RUNNING = 2
 TIMEOUT = {"speech.tts": 600, "gen.video": 2400}
 AUDIO_CT = {"wav": "audio/wav", "mp3": "audio/mpeg", "flac": "audio/flac"}
+NOT_JSON = "계약 POST 는 Content-Type: application/json 만"
+CANCEL_GRACE = 30
 _lock = threading.Lock()
 _running = 0
 
@@ -36,6 +42,14 @@ def local_only(h):
     if "x-forwarded-for" in hdrs or any(k.startswith("tailscale-") for k in hdrs):
         return "계약 shim 은 이 맥 안에서만 부른다"
     return None
+
+
+def json_only(h):
+    """POST 인데 JSON 이 아니면 NOT_JSON."""
+    if h is None or getattr(h, "command", "POST") != "POST":
+        return None
+    ct = (h.headers.get("Content-Type") or "").split(";")[0].strip().lower()
+    return None if ct == "application/json" else NOT_JSON
 
 
 def _num(body, key, lo, hi):
@@ -63,18 +77,26 @@ def _run(kind, args, out_name):
     argv = cmd + [kind] + ["--%s=%s" % (k, v) for k, v in args.items() if v is not None] + \
         ["--out=" + out, "--job-id", job, "--requester", "dabwayo-mcp"]
     try:
-        p = subprocess.run(argv, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=TIMEOUT[kind])
-    except subprocess.TimeoutExpired:
-        return 504, {"error": "계약 실행 시간 초과", "job_id": job}, None, job
+        p = subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        try:
+            so, se = p.communicate(timeout=TIMEOUT[kind])
+        except subprocess.TimeoutExpired:
+            live.cancel(job)                  # 실행기가 단계 사이에 보고 엔진 쪽 작업까지 멈춘다
+            try:
+                p.communicate(timeout=CANCEL_GRACE)
+            except subprocess.TimeoutExpired:
+                p.kill()
+                p.communicate()
+            return 504, {"error": "계약 실행 시간 초과", "job_id": job}, None, job
     except OSError as e:
         return 502, {"error": "계약 실행기 못 띄움: %s" % e}, None, job
     finally:
         with _lock:
             _running -= 1
     try:
-        res = json.loads((p.stdout or "").strip().splitlines()[-1])
+        res = json.loads((so or "").strip().splitlines()[-1])
     except (ValueError, IndexError):
-        res = {"ok": False, "error": (p.stdout or p.stderr or "")[-300:]}
+        res = {"ok": False, "error": (so or se or "")[-300:]}
     if not res.get("ok"):
         return 502, {"error": res.get("error") or "모든 엔진 실패", "attempts": res.get("attempts"), "job_id": job}, None, job
     rel = os.path.basename(res.get("out") or out)

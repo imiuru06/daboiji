@@ -180,9 +180,9 @@ def _live_rerun(h, m, body):
 
 
 def _contract(h, fn, *a):
-    why = contract_shim.local_only(h)
+    why = contract_shim.local_only(h) or contract_shim.json_only(h)
     if why:
-        return 403, {"error": why}, None
+        return (415 if why == contract_shim.NOT_JSON else 403), {"error": why}, None
     status, payload, ctype, _job = fn(*a)
     return status, payload, ctype
 

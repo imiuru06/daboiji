@@ -249,6 +249,7 @@ _PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGA
     ("/contract/v1/audio/speech", {"input": " "}, {}, False, 400, None, None, None),
     ("/contract/generate", {"prompt": "boat", "num_frames": True}, {}, False, 400, None, None, None),
     ("/contract/v1/audio/speech", {"input": "a"}, {}, True, 502, None, None, None),                        # 모든 엔진 실패
+    ("/contract/v1/audio/speech", {"input": "a"}, {"Content-Type": "text/plain"}, False, 415, None, None, None),  # 브라우저 단순 요청 막음
 ])
 def test_contract_shim_routes(studio, tmp_path, monkeypatch, path, body, headers, fail, want, ctype, args, absent):
     """옛 provider 두 개 대신: 다봐요 MCP 의 원격 TTS·영상 주소가 계약 실행기로 이어진다(항목 1260 S3)."""
@@ -263,7 +264,7 @@ def test_contract_shim_routes(studio, tmp_path, monkeypatch, path, body, headers
     monkeypatch.setenv("DABWAYO_LIVE_RERUN_CMD", json.dumps([__import__("sys").executable, str(fake), "run"]))
     monkeypatch.setenv("DABWAYO_OUTPUT", str(tmp_path / "out"))
     req = urllib.request.Request(base + path, data=json.dumps(body).encode(), method="POST",
-                                 headers=dict(headers, **{"Content-Type": "application/json"}))
+                                 headers=dict({"Content-Type": "application/json"}, **headers))
     try:
         with urllib.request.urlopen(req, timeout=20) as r:
             st, h, data = r.status, dict(r.headers), r.read()
@@ -271,7 +272,7 @@ def test_contract_shim_routes(studio, tmp_path, monkeypatch, path, body, headers
         st, h, data = e.code, dict(e.headers), e.read()
     assert st == want, data
     if want != 200:
-        assert want in (400, 403) or "boom" in data.decode()
+        assert want in (400, 403, 415) or "boom" in data.decode()
         return
     assert data == b"BYTES" and h["Content-Type"] == ctype
     argv = json.loads(argv_file.read_text())
