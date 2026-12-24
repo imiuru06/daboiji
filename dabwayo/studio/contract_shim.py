@@ -17,7 +17,8 @@ i2v 첫 그림만 DABWAYO_OUTPUT/contract_inputs/<작업 id>.png 에 남긴다(�
 Sec-Fetch-* 머리를 붙이고(다봐요 MCP·shorts 의 파이썬 클라이언트는 안 붙임), /contract/ 의 사전 확인(OPTIONS)도 403 이다.
 POST 는 Content-Type: application/json 만(415).
 시간 초과면 작업 폴더에 취소(cancel.req)를 먼저 남겨 실행기가 엔진(ComfyUI 등)을 스스로 멈추게 하고, 그래도 안 끝나면 끊는다.
-mp3·flac 을 고르면 wav 만 내는 엔진(voxcpm2)은 경로에서 빠진다 — 그 엔진까지 폴백하려면 format=wav.
+엔진에는 늘 wav 를 받고 mp3·flac 은 shim 이 ffmpeg(번들)로 바꾼다 — 그래서 wav 만 내는 폴백 엔진도 경로에 남는다
+(voice-lab 서버는 ffmpeg 가 PATH 에 없으면 mp3·flac 을 빈 응답으로 낸다, 12-24 실측).
 """
 from __future__ import annotations
 
@@ -69,7 +70,21 @@ def _num(body, key, lo, hi):
     return v
 
 
-def _run(kind, args, out_name):
+def _to_format(src, fmt):
+    """wav → mp3·flac(다봐요 최종 편집 층의 ffmpeg — 번들 imageio-ffmpeg). 결과 경로, 실패면 RuntimeError."""
+    from ..render.encoder import ffmpeg_exe
+    dst = os.path.splitext(src)[0] + "." + fmt
+    codec = ["-c:a", "libmp3lame", "-q:a", "2"] if fmt == "mp3" else ["-c:a", "flac"]
+    tmp = dst + ".part"
+    p = subprocess.run([ffmpeg_exe(), "-hide_banner", "-loglevel", "error", "-y", "-i", src] + codec + ["-f", fmt, tmp],
+                       stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=120)
+    if p.returncode != 0 or not os.path.getsize(tmp):
+        raise RuntimeError("ffmpeg 형식 변환 실패: %s" % (p.stderr or "")[-200:])
+    os.replace(tmp, dst)
+    return dst
+
+
+def _run(kind, args, out_name, convert_to=None):
     """계약 실행기를 돌려 (status, payload, ctype, 응답 머리 dict|None). 결과는 작업 폴더의 out_name."""
     global _running
     cmd, root = live.rerun_cmd(), live.live_root()
@@ -114,6 +129,11 @@ def _run(kind, args, out_name):
     fp, ctype = live.resolve_file(job, rel)
     if not fp:
         return 502, {"error": "결과가 작업 폴더에 없음", "job_id": job}, None, None
+    if convert_to and not fp.lower().endswith("." + convert_to):
+        try:
+            fp, ctype = _to_format(fp, convert_to), AUDIO_CT[convert_to]
+        except (RuntimeError, OSError, subprocess.SubprocessError) as e:
+            return 502, {"error": str(e)[:300], "job_id": job}, None, None
     with open(fp, "rb") as f:
         # 머리 값은 실행기가 알려 준 실제 값(화자 안 받는 엔진이면 "") — ASCII 로 퍼센트 인코딩(한글·줄바꿈이 응답을 깨지 않게)
         return 200, f.read(), ctype, {"X-Engine": quote(str(res.get("engine") or ""), safe=""),
@@ -144,7 +164,8 @@ def speech(body, legacy=False):
             args["speed"] = _num(body, "speed", 0.25, 4.0)
         except ValueError as e:
             return 400, {"error": str(e)}, None, None
-    return _run("speech.tts", args, "speech." + fmt)
+    # 엔진에는 늘 wav — 모든 엔진(wav 만 내는 폴백 포함)이 경로에 남고, mp3·flac 은 여기서 ffmpeg 로 바꾼다
+    return _run("speech.tts", args, "speech.wav", convert_to=None if fmt == "wav" else fmt)
 
 
 def generate(body):

@@ -266,6 +266,7 @@ def test_contract_shim_routes(studio, tmp_path, monkeypatch, path, body, headers
         "import json,os,sys\na=sys.argv[1:]; json.dump(a, open(%r,'w'))\n"
         "if %r: print(json.dumps({'ok': False, 'error': 'boom'})); sys.exit(1)\n"
         "out=[x for x in a if x.startswith('--out=')][0][6:]; os.makedirs(os.path.dirname(out), exist_ok=True); open(out,'wb').write(b'BYTES')\n"
+        "if out.endswith('.wav'):\n import wave\n w=wave.open(out,'wb'); w.setnchannels(1); w.setsampwidth(2); w.setframerate(16000); w.writeframes(b'\\x00\\x01'*1600); w.close()\n"
         "v=[x[8:] for x in a if x.startswith('--voice=')]\n"
         "print(json.dumps({'ok': True, 'out': out, 'engine': 'eng', 'voice': v[0] if v else ''}))\n" % (str(argv_file), fail))
     monkeypatch.setenv("DABWAYO_LIVE_RERUN_CMD", json.dumps([__import__("sys").executable, str(fake), "run"]))
@@ -281,7 +282,13 @@ def test_contract_shim_routes(studio, tmp_path, monkeypatch, path, body, headers
     if want != 200:
         assert want in (400, 403, 415) or "boom" in data.decode()
         return
-    assert data == b"BYTES" and h["Content-Type"] == ctype
+    assert h["Content-Type"] == ctype
+    out_arg = [x for x in json.loads(argv_file.read_text()) if x.startswith("--out=")][0]
+    if ctype.startswith("audio/"):                                      # 엔진에는 늘 wav, mp3 는 shim 이 바꿈(wav 만 내는 폴백도 경로에 남게)
+        assert out_arg.endswith("speech.wav")
+        assert data[:4] == b"RIFF" if ctype == "audio/wav" else (data[:3] == b"ID3" or data[:2] in (b"\xff\xfb", b"\xff\xf3", b"\xff\xf2"))
+    else:
+        assert data == b"BYTES"
     if path.endswith("synthesize"):                                                             # 실제로 쓴 목소리를 머리로 알림
         from urllib.parse import quote
         named = not body["voice"].endswith("Neural")
