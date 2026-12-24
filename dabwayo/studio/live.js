@@ -7,10 +7,10 @@
 (function () {
 const D = window.DBW, h = D.h, $ = function (i) { return document.getElementById(i); };
 D.mountShell('실시간');
-const ST = {queued:'대기', running:'진행 중', done:'완료', error:'실패', failed:'실패', cancelled:'취소됨', stale:'멈춤(갱신 없음)'};
+const ST = {queued:'대기', waiting:'GPU 대기', running:'진행 중', done:'완료', error:'실패', failed:'실패', cancelled:'취소됨', stale:'멈춤(갱신 없음)'};
 // 사람이 읽는 이름(원 이름은 title 로 남김). 모르는 값은 그대로 보인다.
 const KIND = {'edit.autocut': '자동 컷 편집', 'speech.tts': '음성 합성', 'caption.asr': '자막 만들기', 'gen.image': '그림 생성', 'gen.video': '영상 생성'};
-const STG = {engine: '엔진 실행', probe: '원본 읽기', waveform: '파형', analyze: '분석', plan: '컷 계획', render: '렌더', report: '정리', caption: '자막', transcribe: '받아 적기', generate: '생성', upload: '그림 올림'};
+const STG = {engine: '엔진 실행', probe: '원본 읽기', waveform: '파형', analyze: '분석', plan: '컷 계획', render: '렌더', report: '정리', caption: '자막', transcribe: '받아 적기', generate: '생성', upload: '그림 올림', gpu_wait: 'GPU 대기'};
 const kindName = function (k) { return KIND[k] || k || ''; }, stgName = function (x) { return STG[x] || x || ''; };
 const REDUCE = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
 const m = location.pathname.match(/^\/live\/([0-9a-f]{6,32})$/);
@@ -55,14 +55,16 @@ function jobPage(job) {
   $('listView').classList.add('hide'); $('jobView').classList.remove('hide'); $('jid').textContent = job;
   const api = '/api/live/' + job, file = function (rel) { return '/live-files/' + job + '/' + String(rel).split('/').map(encodeURIComponent).join('/'); };
   let stages = [], stage = '', done = false, logN = 0, aiN = 0, srcDur = 0, outDur = 0, peaks = [], peaksOut = [], caps = [], proxy = null, frames = 0, waveQ = false, outQ = false,
-      plan = null, ghosted = false, srcPos = 0, outPos = 0, jobKind = '', clips = {}, lastCut = null, human = false;
+      plan = null, ghosted = false, srcPos = 0, outPos = 0, jobKind = '', clips = {}, lastCut = null, human = false, lastStep = '';
   const pctOf = function (t, d) { return d > 0 ? Math.max(0, Math.min(100, t / d * 100)) : 0; };
   const tc = function (s) { s = Math.max(0, +s || 0); const mm = Math.floor(s / 60), ss = (s % 60); return String(mm).padStart(2, '0') + ':' + ss.toFixed(1).padStart(4, '0'); };
   const status = function (s) { $('status').textContent = ST[s] || s; $('status').className = 'st st--' + s;
     $('bar').className = 'progress ' + (s === 'done' ? 'done' : (s === 'error' || s === 'stale') ? 'failed' : ''); $('vbadge').textContent = ST[s] || s; };
   const pct = function (p, eta) { if (p == null) return; $('fill').style.transform = 'scaleX(' + (p / 100) + ')'; $('pct').textContent = Math.round(p) + '%';
     $('eta').textContent = (eta != null && p < 100) ? '남음 ' + D.fmt(eta) : ''; };
-  const setKind = function (k) { jobKind = k; $('kind').textContent = kindName(k); $('kind').title = k; };
+  // 미리보기 표시: 자동 컷은 원본·결과 시각, 생성은 그 그림이 나온 샘플링 스텝(frame 이벤트 msg) — 없으면 숨김(빈 칸은 CSS 로 안 보임)
+  const setKind = function (k) { if (k !== jobKind && k !== 'edit.autocut' && $('vtc').textContent === '00:00.0') $('vtc').textContent = '';
+    jobKind = k; $('kind').textContent = kindName(k); $('kind').title = k; };
   const drawSteps = function () { $('steps').innerHTML = stages.map(function (s, i) { return `<span class="${i === stages.length - 1 && !done ? 'now' : 'past'}" title="${h(s)}">${h(stgName(s))}</span>`; }).join(''); };
   const log = function (ev) { const l = $('log'), x = document.createElement('div');
     x.textContent = String(ev.at || '').slice(11, 19) + '  ' + (ev.type === 'log' ? '' : '[' + ev.type + (ev.stage ? ' ' + ev.stage : '') + '] ') + (ev.msg || '');
@@ -380,7 +382,7 @@ function jobPage(job) {
       lastAt = Date.now(); backoff = 1000; if (ev.seq) { if (ev.seq <= lastSeq) return; lastSeq = ev.seq; } evT = Date.now(); if (/초째$/.test($('eta').textContent)) $('eta').textContent = '';
       if (ev.kind) { setKind(ev.kind); } if (ev.engine) $('engine').textContent = ev.engine + (human ? ' · 사람 수정' : '');
       switch (ev.type) {
-        case 'stage': if (stages[stages.length - 1] !== ev.stage) { stages.push(ev.stage); stageT = Date.parse(ev.at) || Date.now(); } stage = ev.stage; drawSteps(); status('running');
+        case 'stage': if (stages[stages.length - 1] !== ev.stage) { stages.push(ev.stage); stageT = Date.parse(ev.at) || Date.now(); } stage = ev.stage; drawSteps(); status(ev.stage === 'gpu_wait' ? 'waiting' : 'running');
           ai('tool', (ev.engine || '실행기') + ' · ' + stgName(ev.stage), ev.msg || stgName(ev.stage) + ' 시작', ev.at); if (ev.stage === 'render') autoZoom(); break;
         case 'timeline': hasTL = true; layout(); measure();
           if (ev.duration) { srcDur = ev.duration; $('srcDurL').textContent = tc(srcDur); }
@@ -409,7 +411,9 @@ function jobPage(job) {
             if (ev.decision === 'drop' && lastCut) { s = lastCut[0]; e2 = lastCut[1]; }
             else if (ev.decision === 'keep' && mm && plan && plan[+mm[1] - 1]) { s = plan[+mm[1] - 1].s; e2 = plan[+mm[1] - 1].e; } }
           ai(ev.decision || '', ev.actor || 'AI', ev.reason || ev.msg || '', ev.at, ev.step || '', s, e2, ev.edited); break; }
-        case 'frame': if (ev.frame) { frames || setTimeout(layout); frame(ev.frame); } break;
+        case 'frame': if (ev.frame) { frames || setTimeout(layout); frame(ev.frame); if (ev.msg && jobKind !== 'edit.autocut') $('vtc').textContent = ev.msg; } break;
+        case 'progress': if (/^gen\./.test(jobKind) && ev.msg && ev.msg !== lastStep) { lastStep = ev.msg;      // 생성: 샘플링 스텝마다 판단 패널에 한 줄
+            ai('tool', (ev.engine || '실행기') + ' · 샘플링', ev.msg, ev.at); } break;
       }
       if (ev.pct != null) pct(ev.pct, ev.eta_s);
       if (ev.pos_s != null) { srcPos = ev.pos_s; heads(); $('vtc').textContent = tc(ev.pos_s); }

@@ -7,6 +7,8 @@
 <link rel="stylesheet" href="/theme.css"/>
 <link rel="stylesheet" href="/app.css"/>
 <style>
+  .viewer .tc:empty{ display:none; }                 /* 생성 작업은 스텝이 오기 전엔 시각 칸을 숨김 */
+  .st--waiting{ color:var(--st-queued); }            /* GPU 대기 = 아직 안 돎(대기와 같은 색) */
   .grid2{ display:grid; gap:0 var(--space-5); grid-template-columns:minmax(0,1fr); }
   .grid2 > div{ min-width:0; }
   @media (min-width:900px){ .grid2{ grid-template-columns:minmax(0,1.7fr) minmax(0,1fr); } }
