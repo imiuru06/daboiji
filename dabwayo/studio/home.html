@@ -31,7 +31,7 @@
 
   function jobRow(j) {
     var s = j.status || "queued", p = Math.max(0, Math.min(100, +j.pct || 0));
-    var label = { running: "진행", queued: "대기", done: "완료", failed: "실패", error: "실패", cancelled: "취소" }[s] || s;
+    var label = { running: "진행", queued: "대기", waiting: "GPU 대기", done: "완료", failed: "실패", error: "실패", cancelled: "취소" }[s] || s;
     return '<li><a class="row-a" href="/live/' + h(j.job_id) + '"><span class="t"><b>' + h(j.kind || "작업") +
       (j.engine ? ' <span class="faint">· ' + h(j.engine) + "</span>" : "") + '</b><small><span class="stt stt--' + h(s) + '">' + h(label) +
       "</span> · " + h(j.stage || "") + (s === "running" ? " · " + Math.round(p) + "%" : " · " + h(A.when(j.updated_at))) + "</small>" +
@@ -41,7 +41,7 @@
   var timer = null;
   function loadJobs() {
     A.api("/api/live/jobs").then(function (d) {
-      var all = d.jobs || [], act = all.filter(function (j) { return j.status === "running" || j.status === "queued"; });
+      var all = d.jobs || [], act = all.filter(function (j) { return j.status === "running" || j.status === "queued" || j.status === "waiting"; });
       var show = act.length ? act.slice(0, 3) : all.slice(0, 1);
       document.getElementById("jobs").innerHTML = show.length ? show.map(jobRow).join("") +
         (act.length ? "" : '<li class="empty">지금 도는 작업은 없습니다 — 위는 마지막 작업</li>') : '<li class="empty">작업 기록이 없습니다</li>';

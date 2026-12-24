@@ -77,7 +77,7 @@
     document.body.classList.add("app");
     var poll = function () {
       fetch("/api/live/jobs").then(function (r) { return r.json(); }).then(function (d) {
-        var on = (d.jobs || []).some(function (j) { return j.status === "running" || j.status === "queued"; });
+        var on = (d.jobs || []).some(function (j) { return j.status === "running" || j.status === "queued" || j.status === "waiting"; });
         var el = document.getElementById("app-dot"); if (el) el.className = "live-dot" + (on ? " on" : "");
       }).catch(function () {});
     };
