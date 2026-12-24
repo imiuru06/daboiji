@@ -19,6 +19,7 @@ import math
 import re
 import secrets
 import threading
+import time
 
 from . import media_client
 from .media_client import MediaError
@@ -121,6 +122,7 @@ def stream_file(handler, job, rel):
 RERUN_KINDS = ("edit.autocut",)
 RERUN_MAX_SHOTS = 500
 RERUN_MAX_RUNNING = 2
+RERUN_SLOT_TTL_S = 120
 _reruns = {}                 # 새 job_id → {"state": starting|exited, "rc", "out"} — 작업 폴더가 생기기 전 화면이 묻는다
 _rerun_lock = threading.Lock()
 
@@ -176,10 +178,11 @@ def rerun(job, body):
         if len(_reruns) > 200:   # 끝난 기록은 오래된 것부터 버림(화면은 작업 폴더가 생기면 더 묻지 않음)
             for k in [k for k, r in _reruns.items() if r["state"] == "exited"][:100]:
                 del _reruns[k]
-        if sum(1 for r in _reruns.values() if r["state"] == "starting") >= RERUN_MAX_RUNNING:
+        now = time.time()      # 화면이 상태를 안 물어도(탭 닫음) 슬롯이 새지 않게 — 오래된 starting 은 셈에서 뺀다
+        if sum(1 for r in _reruns.values() if r["state"] == "starting" and now - r.get("at", now) < RERUN_SLOT_TTL_S) >= RERUN_MAX_RUNNING:
             return 429, {"error": "다시 만들기가 이미 %d개 도는 중" % RERUN_MAX_RUNNING}
         new = secrets.token_hex(6)
-        _reruns[new] = {"state": "starting", "rc": None, "out": "", "from": job}
+        _reruns[new] = {"state": "starting", "rc": None, "out": "", "from": job, "at": time.time()}
     try:
         media_client.submit(j["kind"], {"from_job": job, "shots": ",".join("%.3f-%.3f" % (s, e) for s, e in shots)},
                             job_id=new, requester="dabwayo-studio")

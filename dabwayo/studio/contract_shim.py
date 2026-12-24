@@ -149,7 +149,6 @@ def _run(kind, args, out_name=None, convert_to=None):
         try:
             media_client.submit(kind, params, job_id=job, requester="dabwayo-mcp")
             res = _wait(job, TIMEOUT[kind])
-            res = _settle(job, res)
             if res is None:
                 try:
                     media_client.cancel(job)            # 실행기가 단계 사이에 보고 엔진 쪽 작업까지 멈춘다
@@ -162,6 +161,7 @@ def _run(kind, args, out_name=None, convert_to=None):
                     except MediaError:
                         pass
                 return 504, {"error": "계약 실행 시간 초과", "job_id": job}, None, None
+            res = _settle(job, res)
             if res.get("status") != "done":
                 ex = (res.get("exit") or {}).get("result") or {}
                 return 502, {"error": res.get("error") or ex.get("error") or "모든 엔진 실패",
