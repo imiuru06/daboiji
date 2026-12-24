@@ -732,6 +732,11 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
 
     def do_OPTIONS(self):
+        if urlparse(self.path).path.startswith("/contract/"):     # 계약 shim 은 브라우저 사전 확인을 통과시키지 않는다
+            self.send_response(403)
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return
         self._send(204, b"")
 
     def _serve_static(self):

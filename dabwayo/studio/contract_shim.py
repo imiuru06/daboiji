@@ -11,8 +11,9 @@
 결과 파일은 그 작업의 /live 폴더 안(result.*)이라 화면에서 진행·미리보기가 보이고 자산으로도 남는다 — 지울 임시 파일이 없다.
 i2v 첫 그림만 DABWAYO_OUTPUT/contract_inputs/<작업 id>.png 에 남긴다(지우지 않음).
 경계: 로컬 호출만 받는다 — 앞단 프록시(tailscale serve)를 거친 요청(X-Forwarded-For·Tailscale-* 머리)은 403.
-POST 는 Content-Type: application/json 만(415) — 이 맥의 아무 브라우저 페이지가 text/plain 으로 몰래 작업을 띄우지 못하게
-(교차 출처 JSON 요청은 사전 확인(OPTIONS)을 부르는데 서버가 OPTIONS 를 받지 않는다).
+브라우저에서 온 요청도 403 — 이 맥의 아무 웹 페이지가 작업을 몰래 띄우지 못하게. 브라우저는 POST·교차 출처 요청에 Origin 이나
+Sec-Fetch-* 머리를 붙이고(다봐요 MCP·shorts 의 파이썬 클라이언트는 안 붙임), /contract/ 의 사전 확인(OPTIONS)도 403 이다.
+POST 는 Content-Type: application/json 만(415).
 시간 초과면 작업 폴더에 취소(cancel.req)를 먼저 남겨 실행기가 엔진(ComfyUI 등)을 스스로 멈추게 하고, 그래도 안 끝나면 끊는다.
 옛 /synthesize 는 늘 wav 를 돌려준다(폴백 엔진이 wav 만 냄) — 받는 쪽 파일 이름이 .mp3 여도 ffmpeg 는 내용으로 읽는다.
 """
@@ -41,6 +42,8 @@ def local_only(h):
     hdrs = {k.lower() for k in h.headers.keys()} if h is not None else set()
     if "x-forwarded-for" in hdrs or any(k.startswith("tailscale-") for k in hdrs):
         return "계약 shim 은 이 맥 안에서만 부른다"
+    if "origin" in hdrs or any(k.startswith("sec-fetch-") for k in hdrs):
+        return "계약 shim 은 브라우저에서 부르지 않는다"
     return None
 
 
@@ -81,7 +84,10 @@ def _run(kind, args, out_name):
         try:
             so, se = p.communicate(timeout=TIMEOUT[kind])
         except subprocess.TimeoutExpired:
-            live.cancel(job)                  # 실행기가 단계 사이에 보고 엔진 쪽 작업까지 멈춘다
+            try:
+                live.cancel(job)              # 실행기가 단계 사이에 보고 엔진 쪽 작업까지 멈춘다
+            except OSError:
+                pass                          # 취소 파일을 못 써도 아래에서 끊는다
             try:
                 p.communicate(timeout=CANCEL_GRACE)
             except subprocess.TimeoutExpired:

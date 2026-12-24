@@ -250,6 +250,8 @@ _PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGA
     ("/contract/generate", {"prompt": "boat", "num_frames": True}, {}, False, 400, None, None, None),
     ("/contract/v1/audio/speech", {"input": "a"}, {}, True, 502, None, None, None),                        # 모든 엔진 실패
     ("/contract/v1/audio/speech", {"input": "a"}, {"Content-Type": "text/plain"}, False, 415, None, None, None),  # 브라우저 단순 요청 막음
+    ("/contract/generate", {"prompt": "boat"}, {"Origin": "https://evil.example"}, False, 403, None, None, None),  # 다른 사이트의 JSON fetch
+    ("/contract/generate", {"prompt": "boat"}, {"Sec-Fetch-Site": "same-origin"}, False, 403, None, None, None),   # Origin 없는 브라우저 요청
 ])
 def test_contract_shim_routes(studio, tmp_path, monkeypatch, path, body, headers, fail, want, ctype, args, absent):
     """옛 provider 두 개 대신: 다봐요 MCP 의 원격 TTS·영상 주소가 계약 실행기로 이어진다(항목 1260 S3)."""
@@ -285,3 +287,6 @@ def test_contract_shim_routes(studio, tmp_path, monkeypatch, path, body, headers
         assert open(img, "rb").read()[:4] == b"\x89PNG" and img.startswith(str(tmp_path / "out" / "contract_inputs"))
     st, _, hb = _get(base + "/contract/health")
     assert st == 200 and json.loads(hb)["ok"] is True
+    opt = urllib.request.Request(base + path, method="OPTIONS", headers={"Origin": "https://evil.example"})
+    with pytest.raises(urllib.error.HTTPError, match="403"):
+        urllib.request.urlopen(opt, timeout=5)                                                   # 사전 확인 통과 안 함
