@@ -4,7 +4,9 @@
 다봐요 MCP 런처의 DABWAYO_TTS_URL·DABWAYO_VIDEOGEN_URL 을 http://127.0.0.1:18781/contract 로 두면:
   POST /contract/v1/audio/speech  OpenAI 호환 {input, voice?, response_format?(wav·mp3·flac), instructions?, speed?}
                                   → 소리 바이트. model 은 받지만 쓰지 않는다(엔진·모델은 AIStack 설정 값).
-  POST /contract/synthesize       옛 RemoteTTSProvider 계약 {text, voice} → wav 바이트. voice 는 옛 edge 목소리 이름이라 넘기지 않는다.
+  POST /contract/synthesize       옛 RemoteTTSProvider 계약 {text, voice?, format?(mp3 기본·wav·flac)} → 소리 바이트(옛 provider 처럼 기본 mp3).
+                                  voice 는 엔진에 넘기되, 퇴역한 edge_tts 목소리 이름(ko-KR-SunHiNeural 꼴)은 버리고 엔진 기본 목소리로.
+  응답 머리 X-Engine·X-Voice = 실제로 쓴 엔진·목소리(X-Voice 빈 값 = 엔진 기본) — 받는 쪽이 출처에 요청값 대신 이것을 적는다.
   POST /contract/generate         옛 RemoteHTTPProvider 계약 {prompt, mode, image_b64?, width, height, seed, num_frames, fps} → mp4 바이트(gen.video).
   GET  /contract/health           {"ok": true, ...}
 실행은 런처가 준 계약 실행기 명령(DABWAYO_LIVE_RERUN_CMD — 다시 만들기와 같은 명령)에 종류·값·새 작업 id 만 넘긴다.
@@ -15,13 +17,14 @@ i2v 첫 그림만 DABWAYO_OUTPUT/contract_inputs/<작업 id>.png 에 남긴다(�
 Sec-Fetch-* 머리를 붙이고(다봐요 MCP·shorts 의 파이썬 클라이언트는 안 붙임), /contract/ 의 사전 확인(OPTIONS)도 403 이다.
 POST 는 Content-Type: application/json 만(415).
 시간 초과면 작업 폴더에 취소(cancel.req)를 먼저 남겨 실행기가 엔진(ComfyUI 등)을 스스로 멈추게 하고, 그래도 안 끝나면 끊는다.
-옛 /synthesize 는 늘 wav 를 돌려준다(폴백 엔진이 wav 만 냄) — 받는 쪽 파일 이름이 .mp3 여도 ffmpeg 는 내용으로 읽는다.
+mp3·flac 을 고르면 wav 만 내는 엔진(voxcpm2)은 경로에서 빠진다 — 그 엔진까지 폴백하려면 format=wav.
 """
 from __future__ import annotations
 
 import base64
 import json
 import os
+import re
 import secrets
 import subprocess
 import threading
@@ -30,6 +33,7 @@ from . import live
 
 MAX_RUNNING = 2
 TIMEOUT = {"speech.tts": 600, "gen.video": 2400}
+EDGE_VOICE = re.compile(r"^[a-z]{2,3}-[A-Z]{2}-\w+Neural$")     # 퇴역한 edge_tts 목소리 이름 꼴
 AUDIO_CT = {"wav": "audio/wav", "mp3": "audio/mpeg", "flac": "audio/flac"}
 NOT_JSON = "계약 POST 는 Content-Type: application/json 만"
 CANCEL_GRACE = 30
@@ -65,7 +69,7 @@ def _num(body, key, lo, hi):
 
 
 def _run(kind, args, out_name):
-    """계약 실행기를 돌려 (status, payload, ctype, job_id). 결과는 작업 폴더의 out_name."""
+    """계약 실행기를 돌려 (status, payload, ctype, 응답 머리 dict|None). 결과는 작업 폴더의 out_name."""
     global _running
     cmd, root = live.rerun_cmd(), live.live_root()
     if not cmd or not root:
@@ -93,9 +97,9 @@ def _run(kind, args, out_name):
             except subprocess.TimeoutExpired:
                 p.kill()
                 p.communicate()
-            return 504, {"error": "계약 실행 시간 초과", "job_id": job}, None, job
+            return 504, {"error": "계약 실행 시간 초과", "job_id": job}, None, None
     except OSError as e:
-        return 502, {"error": "계약 실행기 못 띄움: %s" % e}, None, job
+        return 502, {"error": "계약 실행기 못 띄움: %s" % e}, None, None
     finally:
         with _lock:
             _running -= 1
@@ -104,13 +108,13 @@ def _run(kind, args, out_name):
     except (ValueError, IndexError):
         res = {"ok": False, "error": (so or se or "")[-300:]}
     if not res.get("ok"):
-        return 502, {"error": res.get("error") or "모든 엔진 실패", "attempts": res.get("attempts"), "job_id": job}, None, job
+        return 502, {"error": res.get("error") or "모든 엔진 실패", "attempts": res.get("attempts"), "job_id": job}, None, None
     rel = os.path.basename(res.get("out") or out)
     fp, ctype = live.resolve_file(job, rel)
     if not fp:
-        return 502, {"error": "결과가 작업 폴더에 없음", "job_id": job}, None, job
+        return 502, {"error": "결과가 작업 폴더에 없음", "job_id": job}, None, None
     with open(fp, "rb") as f:
-        return 200, f.read(), ctype, job
+        return 200, f.read(), ctype, {"X-Engine": str(res.get("engine") or ""), "X-Voice": str(args.get("voice") or "")}
 
 
 def speech(body, legacy=False):
@@ -118,11 +122,16 @@ def speech(body, legacy=False):
     text = (body.get("text") if legacy else body.get("input")) or ""
     if not isinstance(text, str) or not text.strip():
         return 400, {"error": "input(합성할 글)이 비어 있음"}, None, None
-    fmt = "wav" if legacy else str(body.get("response_format") or "wav").lower()
+    fmt = str((body.get("format") or "mp3") if legacy else (body.get("response_format") or "wav")).lower()
     if fmt not in AUDIO_CT:
-        return 400, {"error": "response_format 은 wav·mp3·flac"}, None, None
+        return 400, {"error": "response_format(옛 계약은 format) 은 wav·mp3·flac"}, None, None
     args = {"input": text.strip()[:5000]}
-    if not legacy:
+    if legacy:
+        v = body.get("voice")
+        if v is not None and not isinstance(v, str):
+            return 400, {"error": "voice 는 글"}, None, None
+        args["voice"] = None if (not v or EDGE_VOICE.match(v)) else v[:500]
+    else:
         for k in ("voice", "instructions"):
             v = body.get(k)
             if v is not None and not isinstance(v, str):

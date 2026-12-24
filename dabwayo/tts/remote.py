@@ -8,6 +8,7 @@ from .base import VoiceProvider, TTSError
 
 ENV_URL = "DABWAYO_TTS_URL"
 ENV_KEY = "DABWAYO_TTS_KEY"
+_CT_EXT = {"audio/mpeg": "mp3", "audio/wav": "wav", "audio/x-wav": "wav", "audio/flac": "flac"}
 
 
 def _write_stream(resp, out_path):
@@ -21,7 +22,8 @@ def _write_stream(resp, out_path):
 class RemoteTTSProvider(VoiceProvider):
     """POST text to your own TTS server.
 
-    Contract:  POST /synthesize  (json: {text, voice}) -> audio bytes (mp3/wav).
+    Contract:  POST /synthesize  (json: {text, voice, format?}) -> audio bytes (mp3/wav/flac).
+    Optional reply headers X-Voice / X-Engine name what was actually used.
     """
     name = "remote"
 
@@ -41,16 +43,25 @@ class RemoteTTSProvider(VoiceProvider):
         key = os.environ.get(ENV_KEY)
         if key:
             headers["Authorization"] = f"Bearer {key}"
+        ext = os.path.splitext(out_path)[1].lstrip(".").lower()
+        body = {"text": text, "voice": voice or ""}
+        if ext in _CT_EXT.values():
+            body["format"] = ext                # 파일 이름의 형식으로 받는다(서버가 모르면 무시)
         try:
-            r = requests.post(f"{url}/synthesize",
-                              json={"text": text, "voice": voice or ""},
-                              headers=headers, stream=True, timeout=300)
+            r = requests.post(f"{url}/synthesize", json=body, headers=headers, stream=True, timeout=300)
             r.raise_for_status()
             _write_stream(r, out_path)
         except Exception as e:  # noqa: BLE001
             raise TTSError(f"remote TTS failed: {e}") from e
-        return {"path": out_path, "provider": "remote", "voice": voice or "default",
-                "format": os.path.splitext(out_path)[1].lstrip(".") or "mp3"}
+        # 출처에는 요청값이 아니라 서버가 알려 준 실제 값을 적는다(X-Voice 빈 값 = 엔진 기본, 없으면 요청값)
+        got_voice = r.headers.get("X-Voice")
+        engine = r.headers.get("X-Engine")
+        fmt = _CT_EXT.get((r.headers.get("Content-Type") or "").split(";")[0].strip().lower()) or ext or "mp3"
+        res = {"path": out_path, "provider": "remote",
+               "voice": (got_voice or "default") if got_voice is not None else (voice or "default"), "format": fmt}
+        if engine:
+            res["engine"] = engine
+        return res
 
 
 class OpenAITTSProvider(VoiceProvider):

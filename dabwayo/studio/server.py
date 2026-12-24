@@ -183,8 +183,8 @@ def _contract(h, fn, *a):
     why = contract_shim.local_only(h) or contract_shim.json_only(h)
     if why:
         return (415 if why == contract_shim.NOT_JSON else 403), {"error": why}, None
-    status, payload, ctype, _job = fn(*a)
-    return status, payload, ctype
+    status, payload, ctype, hdrs = fn(*a)
+    return (status, payload, ctype, hdrs) if hdrs else (status, payload, ctype)
 
 
 @route("GET", r"/contract/health")
@@ -698,7 +698,7 @@ class Handler(BaseHTTPRequestHandler):
     def log_message(self, *a):
         pass
 
-    def _send(self, status, payload, ctype=None):
+    def _send(self, status, payload, ctype=None, headers=None):
         if isinstance(payload, (dict, list)):
             data = json.dumps(payload, ensure_ascii=False).encode("utf-8")
             ctype = "application/json; charset=utf-8"
@@ -714,6 +714,8 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Access-Control-Allow-Origin", "*")
         self.send_header("Access-Control-Allow-Methods", "GET,POST,PUT,PATCH,DELETE")
         self.send_header("Access-Control-Allow-Headers", "Content-Type")
+        for k, v in (headers or {}).items():
+            self.send_header(k, v)
         self.end_headers()
         if self.command != "HEAD":
             self.wfile.write(data)
@@ -894,8 +896,7 @@ class Handler(BaseHTTPRequestHandler):
                     res = fn(self, mt, body)
                     if res is None:                 # 핸들러가 이미 보냄(파일 Range)
                         return None
-                    status, payload, ctype = res
-                    return self._send(status, payload, ctype)
+                    return self._send(*res)          # (status, payload, ctype[, 추가 응답 머리])
                 except (KeyError, FileNotFoundError) as e:
                     return self._send(404, {"error": f"not found: {e}"})
                 except ValueError as e:

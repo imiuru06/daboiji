@@ -240,7 +240,9 @@ _PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGA
     ("/contract/v1/audio/speech", {"input": "안녕", "voice": "v1", "response_format": "mp3", "model": "x"}, {}, False,
      200, "audio/mpeg", ["speech.tts", "--input=안녕", "--voice=v1"], ["--model"]),             # OpenAI 호환 — model 은 안 넘김
     ("/contract/synthesize", {"text": "안녕", "voice": "ko-KR-SunHiNeural"}, {}, False,
-     200, "audio/wav", ["speech.tts", "--input=안녕"], ["--voice"]),                                # 옛 계약 — edge 목소리 이름은 버림
+     200, "audio/mpeg", ["speech.tts", "--input=안녕"], ["--voice"]),                               # 옛 계약 — 기본 mp3, edge 목소리 이름은 버림
+    ("/contract/synthesize", {"text": "안녕", "voice": "sohee", "format": "wav"}, {}, False,
+     200, "audio/wav", ["speech.tts", "--input=안녕", "--voice=sohee"], []),                         # 엔진 목소리는 넘기고 형식은 요청대로
     ("/contract/generate", {"prompt": "boat", "mode": "i2v", "image_b64": _PNG, "num_frames": 49, "width": 512.0}, {}, False,
      200, "video/mp4", ["gen.video", "--input=boat", "--width=512", "--frames=49"], []),
     ("/contract/v1/audio/speech", {"input": "--engine=paid-x"}, {}, False,
@@ -277,6 +279,12 @@ def test_contract_shim_routes(studio, tmp_path, monkeypatch, path, body, headers
         assert want in (400, 403, 415) or "boom" in data.decode()
         return
     assert data == b"BYTES" and h["Content-Type"] == ctype
+    if path.endswith("synthesize"):                                                             # 실제로 쓴 목소리를 머리로 알림
+        assert h["X-Voice"] == (body["voice"] if body["voice"] == "sohee" else "")
+        from dabwayo.tts.remote import RemoteTTSProvider                                        # 다봐요 MCP 의 원격 TTS 클라이언트가 그대로 받음
+        monkeypatch.setenv("DABWAYO_TTS_URL", base + "/contract")
+        got = RemoteTTSProvider().synth("안녕", str(tmp_path / "vo.mp3"), voice=body["voice"])
+        assert (got["voice"], got["format"]) == ("sohee" if body["voice"] == "sohee" else "default", "mp3"), got   # 파일 이름 형식으로 요청
     argv = json.loads(argv_file.read_text())
     assert argv[:len(args) + 1] == ["run"] + args and not [x for x in argv for a in absent if x.split("=")[0] == a]
     assert argv[-4:-1] == ["--job-id", argv[-3], "--requester"] and argv[-1] == "dabwayo-mcp"
