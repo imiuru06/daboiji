@@ -9,9 +9,9 @@
   응답 머리 X-Engine·X-Voice = 실행기 결과의 실제 엔진·화자(퍼센트 인코딩, X-Voice 빈 값 = 화자를 안 받는 엔진·기본) — 받는 쪽이 출처에 요청값 대신 이것을 적는다.
   POST /contract/generate         옛 RemoteHTTPProvider 계약 {prompt, mode, image_b64?, width, height, seed, num_frames, fps} → mp4 바이트(gen.video).
   GET  /contract/health           {"ok": true, ...}
-실행은 런처가 준 계약 실행기 명령(DABWAYO_LIVE_RERUN_CMD — 다시 만들기와 같은 명령)에 종류·값·새 작업 id 만 넘긴다.
-결과 파일은 그 작업의 /live 폴더 안(result.*)이라 화면에서 진행·미리보기가 보이고 자산으로도 남는다 — 지울 임시 파일이 없다.
-i2v 첫 그림만 DABWAYO_OUTPUT/contract_inputs/<작업 id>.png 에 남긴다(지우지 않음).
+실행은 AIStack 미디어 API(HTTP, media_client.py — DABWAYO_MEDIA_API)에 종류·값·새 작업 id 만 제출하고, 끝날 때까지 상태를 물어
+결과 바이트를 받아 돌려준다. 작업은 AIStack 의 진행 기록에 남아 /live 에서 진행·미리보기가 보인다 — 다봐요 쪽엔 임시 파일이 없다.
+i2v 첫 그림은 base64 로 API 에 실어 보낸다(API 가 자기 입력 폴더에 둠).
 경계: 로컬 호출만 받는다 — 앞단 프록시(tailscale serve)를 거친 요청(X-Forwarded-For·Tailscale-* 머리)은 403.
 브라우저에서 온 요청도 403 — 이 맥의 아무 웹 페이지가 작업을 몰래 띄우지 못하게. 브라우저는 POST·교차 출처 요청에 Origin 이나
 Sec-Fetch-* 머리를 붙이고(다봐요 MCP·shorts 의 파이썬 클라이언트는 안 붙임), /contract/ 의 사전 확인(OPTIONS)도 403 이다.
@@ -28,10 +28,13 @@ import os
 import re
 import secrets
 import subprocess
+import tempfile
 import threading
+import time
 from urllib.parse import quote
 
-from . import live
+from . import media_client
+from .media_client import MediaError
 
 MAX_RUNNING = 2
 TIMEOUT = {"speech.tts": 600, "gen.video": 2400}
@@ -39,6 +42,7 @@ EDGE_VOICE = re.compile(r"^[a-z]{2,3}-[A-Z]{2}-\w+Neural$")     # 퇴역한 edge
 AUDIO_CT = {"wav": "audio/wav", "mp3": "audio/mpeg", "flac": "audio/flac"}
 NOT_JSON = "계약 POST 는 Content-Type: application/json 만"
 CANCEL_GRACE = 30
+POLL_S = 0.5            # 제출한 작업 상태를 묻는 간격(시험은 환경변수 DABWAYO_MEDIA_POLL_S 로 줄임)
 _lock = threading.Lock()
 _running = 0
 
@@ -70,74 +74,97 @@ def _num(body, key, lo, hi):
     return v
 
 
-def _to_format(src, fmt):
-    """wav → mp3·flac(다봐요 최종 편집 층의 ffmpeg — 번들 imageio-ffmpeg). 결과 경로, 실패면 RuntimeError."""
+def _to_format(data, fmt):
+    """wav 바이트 → mp3·flac 바이트(다봐요 최종 편집 층의 ffmpeg — 번들 imageio-ffmpeg). 실패면 RuntimeError."""
     from ..render.encoder import ffmpeg_exe
-    dst = os.path.splitext(src)[0] + "." + fmt
     codec = ["-c:a", "libmp3lame", "-q:a", "2"] if fmt == "mp3" else ["-c:a", "flac"]
-    tmp = dst + ".part"
-    p = subprocess.run([ffmpeg_exe(), "-hide_banner", "-loglevel", "error", "-y", "-i", src] + codec + ["-f", fmt, tmp],
-                       stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=120)
-    if p.returncode != 0 or not os.path.getsize(tmp):
-        raise RuntimeError("ffmpeg 형식 변환 실패: %s" % (p.stderr or "")[-200:])
-    os.replace(tmp, dst)
-    return dst
+    with tempfile.TemporaryDirectory(prefix="dabwayo-shim-") as d:
+        src, dst = os.path.join(d, "in.wav"), os.path.join(d, "out." + fmt)
+        with open(src, "wb") as f:
+            f.write(data)
+        p = subprocess.run([ffmpeg_exe(), "-hide_banner", "-loglevel", "error", "-y", "-i", src] + codec + ["-f", fmt, dst],
+                           stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=120)
+        if p.returncode != 0 or not os.path.getsize(dst):
+            raise RuntimeError("ffmpeg 형식 변환 실패: %s" % (p.stderr or "")[-200:])
+        with open(dst, "rb") as f:
+            return f.read()
 
 
-def _run(kind, args, out_name, convert_to=None):
-    """계약 실행기를 돌려 (status, payload, ctype, 응답 머리 dict|None). 결과는 작업 폴더의 out_name."""
+def api_reachable():
+    """미디어 API 가 켜져 있고 닿는가(건강 확인) — /contract/health 용."""
+    if not media_client.enabled():
+        return False
+    try:
+        return bool(media_client.call_json("GET", "/v1/health", timeout=2).get("ok"))
+    except MediaError:
+        return False
+
+
+def _wait(job, timeout):
+    """작업이 끝날 때까지 상태를 묻는다. 돌려줌 (상태 dict | None=시간 초과)."""
+    poll = float(os.environ.get("DABWAYO_MEDIA_POLL_S") or POLL_S)
+    end = time.time() + timeout
+    while time.time() < end:
+        try:
+            j = media_client.job(job)
+        except MediaError as e:
+            if e.status == 404:
+                j = {}
+            else:
+                raise
+        if j.get("status") in ("done", "error", "cancelled", "failed"):
+            return j
+        time.sleep(poll)
+    return None
+
+
+def _run(kind, args, out_name=None, convert_to=None):
+    """AIStack 미디어 API 로 계약 작업을 제출해 (status, payload, ctype, 응답 머리 dict|None). 결과는 API 가 내준 바이트."""
     global _running
-    cmd, root = live.rerun_cmd(), live.live_root()
-    if not cmd or not root:
-        return 501, {"error": "계약 실행기 꺼짐(DABWAYO_LIVE_RERUN_CMD·DABWAYO_LIVE_DIR 필요)"}, None, None
+    if not media_client.enabled():
+        return 501, {"error": "미디어 API 꺼짐(DABWAYO_MEDIA_API 필요)"}, None, None
     with _lock:
         if _running >= MAX_RUNNING:
             return 429, {"error": "계약 작업이 이미 %d개 도는 중" % MAX_RUNNING}, None, None
         _running += 1
     job = args.pop("_job", None) or secrets.token_hex(6)
-    out = os.path.join(root, job, out_name)
-    # 값은 「--이름=값」 한 덩어리로 — 사람 글이 '-' 로 시작해도 실행기가 옵션으로 읽지 않게
-    argv = cmd + [kind] + ["--%s=%s" % (k, v) for k, v in args.items() if v is not None] + \
-        ["--out=" + out, "--job-id", job, "--requester", "dabwayo-mcp"]
+    params = {k: v for k, v in args.items() if v is not None}
+    if kind == "speech.tts":
+        params["response_format"] = "wav"      # 엔진에는 늘 wav — mp3·flac 은 여기서 ffmpeg 로 바꾼다
     try:
-        p = subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
         try:
-            so, se = p.communicate(timeout=TIMEOUT[kind])
-        except subprocess.TimeoutExpired:
-            try:
-                live.cancel(job)              # 실행기가 단계 사이에 보고 엔진 쪽 작업까지 멈춘다
-            except OSError:
-                pass                          # 취소 파일을 못 써도 아래에서 끊는다
-            try:
-                p.communicate(timeout=CANCEL_GRACE)
-            except subprocess.TimeoutExpired:
-                p.kill()
-                p.communicate()
-            return 504, {"error": "계약 실행 시간 초과", "job_id": job}, None, None
-    except OSError as e:
-        return 502, {"error": "계약 실행기 못 띄움: %s" % e}, None, None
+            media_client.submit(kind, params, job_id=job)
+            res = _wait(job, TIMEOUT[kind])
+            if res is None:
+                try:
+                    media_client.cancel(job)            # 실행기가 단계 사이에 보고 엔진 쪽 작업까지 멈춘다
+                except MediaError:
+                    pass
+                res = _wait(job, CANCEL_GRACE)
+                return 504, {"error": "계약 실행 시간 초과", "job_id": job}, None, None
+            if res.get("status") != "done":
+                ex = (res.get("exit") or {}).get("result") or {}
+                return 502, {"error": res.get("error") or ex.get("error") or "모든 엔진 실패",
+                             "attempts": ex.get("attempts"), "job_id": job}, None, None
+            rel = os.path.basename(str(res.get("out") or ""))
+            if not rel:
+                return 502, {"error": "결과가 작업 폴더에 없음", "job_id": job}, None, None
+            data = media_client.read_file(job, rel)
+            ex = (res.get("exit") or {}).get("result") or {}
+            engine, voice = ex.get("engine") or res.get("engine"), ex.get("voice")
+        except MediaError as e:
+            return (e.status if e.status in (400, 429, 501, 503) else 502), {"error": e.msg, "job_id": job}, None, None
     finally:
         with _lock:
             _running -= 1
-    try:
-        res = json.loads((so or "").strip().splitlines()[-1])
-    except (ValueError, IndexError):
-        res = {"ok": False, "error": (so or se or "")[-300:]}
-    if not res.get("ok"):
-        return 502, {"error": res.get("error") or "모든 엔진 실패", "attempts": res.get("attempts"), "job_id": job}, None, None
-    rel = os.path.basename(res.get("out") or out)
-    fp, ctype = live.resolve_file(job, rel)
-    if not fp:
-        return 502, {"error": "결과가 작업 폴더에 없음", "job_id": job}, None, None
-    if convert_to and not fp.lower().endswith("." + convert_to):
+    ctype = AUDIO_CT.get(convert_to or "wav") if kind == "speech.tts" else "video/mp4"
+    if convert_to and kind == "speech.tts":
         try:
-            fp, ctype = _to_format(fp, convert_to), AUDIO_CT[convert_to]
+            data = _to_format(data, convert_to)
         except (RuntimeError, OSError, subprocess.SubprocessError) as e:
             return 502, {"error": str(e)[:300], "job_id": job}, None, None
-    with open(fp, "rb") as f:
-        # 머리 값은 실행기가 알려 준 실제 값(화자 안 받는 엔진이면 "") — ASCII 로 퍼센트 인코딩(한글·줄바꿈이 응답을 깨지 않게)
-        return 200, f.read(), ctype, {"X-Engine": quote(str(res.get("engine") or ""), safe=""),
-                                      "X-Voice": quote(str(res.get("voice") or ""), safe="")}
+    # 머리 값은 실행기가 알려 준 실제 값(화자 안 받는 엔진이면 "") — ASCII 로 퍼센트 인코딩(한글·줄바꿈이 응답을 깨지 않게)
+    return 200, data, ctype, {"X-Engine": quote(str(engine or ""), safe=""), "X-Voice": quote(str(voice or ""), safe="")}
 
 
 def speech(body, legacy=False):
@@ -165,7 +192,7 @@ def speech(body, legacy=False):
         except ValueError as e:
             return 400, {"error": str(e)}, None, None
     # 엔진에는 늘 wav — 모든 엔진(wav 만 내는 폴백 포함)이 경로에 남고, mp3·flac 은 여기서 ffmpeg 로 바꾼다
-    return _run("speech.tts", args, "speech.wav", convert_to=None if fmt == "wav" else fmt)
+    return _run("speech.tts", args, convert_to=None if fmt == "wav" else fmt)
 
 
 def generate(body):
@@ -189,14 +216,8 @@ def generate(body):
             data = base64.b64decode(body["image_b64"], validate=True)
         except (ValueError, TypeError):
             return 400, {"error": "image_b64 가 base64 가 아님"}, None, None
-        ext = ".png" if data[:8] == b"\x89PNG\r\n\x1a\n" else ".jpg" if data[:3] == b"\xff\xd8\xff" else None
-        if not ext:
+        if not (data[:8] == b"\x89PNG\r\n\x1a\n" or data[:3] == b"\xff\xd8\xff"):
             return 400, {"error": "image_b64 는 png·jpg"}, None, None
-        d = os.path.join(os.environ.get("DABWAYO_OUTPUT") or os.path.join(live.live_root() or ".", ".."), "contract_inputs")
-        os.makedirs(d, exist_ok=True)
-        img = os.path.join(d, job + ext)
-        with open(img, "wb") as f:
-            f.write(data)
-        args["image"] = img
+        args["image_b64"] = body["image_b64"]       # API 가 자기 입력 폴더에 파일로 둔다
     args["_job"] = job
-    return _run("gen.video", args, "result.mp4")
+    return _run("gen.video", args)

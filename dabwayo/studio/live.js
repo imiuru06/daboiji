@@ -18,7 +18,8 @@ const m = location.pathname.match(/^\/live\/([0-9a-f]{6,32})$/);
 async function loadList() {
   try {
     const d = await (await fetch('/api/live/jobs')).json();
-    if (!d.enabled) { $('jobs').innerHTML = '<div class="empty-state">실시간 작업 폴더가 설정되지 않음(DABWAYO_LIVE_DIR)</div>'; return; }
+    if (!d.enabled) { $('jobs').innerHTML = '<div class="empty-state">미디어 API 주소가 설정되지 않음(DABWAYO_MEDIA_API)</div>'; return; }
+    if (d.error) { $('count').textContent = '0'; $('jobs').innerHTML = '<div class="empty-state">' + h(d.error) + ' — 화면은 그대로, 작업 요청만 안 됩니다</div>'; return; }
     $('count').textContent = d.jobs.length;
     $('jobs').innerHTML = d.jobs.length ? d.jobs.map(function (j) {
       const p = +j.pct || 0, s = j.status || 'queued', human = j.requester === 'dabwayo-studio';

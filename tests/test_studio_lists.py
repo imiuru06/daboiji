@@ -489,16 +489,16 @@ def test_ia3b_editor_loads_tokens_not_theme():
     ("e2e0a4", {"status": "done", "out": "events.json", "kind": "edit.autocut"}, 404),       # 결과 파일이 없음
     ("ffff99", None, 404),                                                                 # 없는 작업
 ])
-def test_ia4_live_result_becomes_asset(tmp_path, monkeypatch, job, state, want):
-    """IA-4 ⑤: 끝난 진행 작업 결과 → source.job_id·project_id 를 단 자산, 같은 작업을 두 번 보내도 하나."""
+def test_ia4_live_result_becomes_asset(media_api, tmp_path, monkeypatch, job, state, want):
+    """IA-4 ⑤: 끝난 진행 작업 결과 → source.job_id·project_id 를 단 자산, 같은 작업을 두 번 보내도 하나.
+    결과는 작업 폴더를 읽지 않고 미디어 API 에서 내려받는다."""
     import re as _re
     from dabwayo.studio import server as S
     from dabwayo import assets as _A
-    monkeypatch.setenv("DABWAYO_LIVE_DIR", str(tmp_path))
     if state is not None:
-        (tmp_path / job).mkdir()
-        (tmp_path / job / "job.json").write_text(json.dumps(dict(state, job_id=job)), encoding="utf-8")
-        (tmp_path / job / "autocut.mp4").write_bytes(b"\x00" * 16)
+        (tmp_path / "live" / job).mkdir()
+        (tmp_path / "live" / job / "job.json").write_text(json.dumps(dict(state, job_id=job)), encoding="utf-8")
+        (tmp_path / "live" / job / "autocut.mp4").write_bytes(b"\x00" * 16)
     m = _re.match(r"/api/live/([0-9a-f]{6,32})/asset", "/api/live/%s/asset" % job)
     st, body, _ = S._live_asset(None, m, {"path": "/etc/passwd"})
     assert st == want, body

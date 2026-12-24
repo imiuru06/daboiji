@@ -24,7 +24,7 @@ from urllib.parse import parse_qs, urlparse
 from .. import capabilities as engine_capabilities
 from .. import mcp_server as M
 from ..service import OUTPUT_DIR, STORE
-from . import contract_shim, guide, listing, live
+from . import contract_shim, guide, listing, live, media_client
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
@@ -48,6 +48,7 @@ def _undo(pid: str) -> bool:
     return True
 
 
+_LIVE_REL = re.compile(r"^(frames/)?[A-Za-z0-9_.-]{1,120}$")   # 작업 폴더 안 파일 이름(API 도 같은 규칙으로 한 번 더 막음)
 _FILE_TYPES = {".mp4": "video/mp4", ".mov": "video/quicktime", ".webm": "video/webm",
                ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp",
                ".gif": "image/gif", ".wav": "audio/wav", ".mp3": "audio/mpeg", ".m4a": "audio/mp4",
@@ -161,10 +162,8 @@ def _live_jobs(h, m, body):
 
 @route("GET", r"/api/live/([0-9a-f]{6,32})")
 def _live_job(h, m, body):
-    d = live.job_dir(m.group(1))
-    if not d:
-        return 404, {"error": "unknown job"}, None
-    return 200, live.read_job(d), None
+    status, payload = live.get_job(m.group(1))
+    return status, payload, None
 
 
 @route("GET", r"/api/live/rerun/([0-9a-f]{6,32})")
@@ -192,7 +191,7 @@ def _contract_health(h, m, body):
     why = contract_shim.local_only(h)
     if why:
         return 403, {"error": why}, None
-    return 200, {"ok": bool(live.rerun_cmd() and live.live_root()), "backend": "aistack-media-contract",
+    return 200, {"ok": contract_shim.api_reachable(), "backend": "aistack-media-api",
                  "kinds": ["speech.tts", "gen.video"]}, None
 
 
@@ -215,20 +214,26 @@ def _contract_generate(h, m, body):
 def _live_asset(h, m, body):
     """끝난 진행 작업의 결과를 자산으로(항목 1260 IA-4 ⑤). 몸통은 보지 않는다 — job.json 과 작업 폴더 안 파일만 믿는다."""
     job = m.group(1)
-    d = live.job_dir(job)
-    if not d:
-        return 404, {"error": "unknown job"}, None
-    j = live.read_job(d)
+    status, j = live.get_job(job)
+    if status != 200:
+        return status, j, None
     if j.get("status") != "done" or not j.get("out"):
         return 409, {"error": "결과가 있는 끝난 작업만"}, None
-    fp, ctype = live.resolve_file(job, j["out"])
-    if not fp:
+    if not _LIVE_REL.match(str(j["out"])) or str(j["out"]) not in (j.get("files") or []):
         return 404, {"error": "결과 파일이 작업 폴더 안에 없음"}, None
+    ext = os.path.splitext(str(j["out"]))[1].lower()
+    ctype = _FILE_TYPES.get(ext)
     kind = (ctype or "").split("/")[0]
     if kind not in ("video", "image", "audio"):
         return 409, {"error": "등록할 수 없는 결과 종류"}, None
     pid = j.get("project_id")
     pid = pid if isinstance(pid, str) and re.fullmatch(r"[0-9a-f]{6,32}", pid) else None
+    try:                       # 결과는 API 에서 내려받아 다봐요 저장소(DABWAYO_OUTPUT/live_assets)에 둔다 — 작업 폴더를 직접 읽지 않음
+        dest_dir = os.path.join(OUTPUT_DIR, "live_assets", job)
+        os.makedirs(dest_dir, exist_ok=True)
+        fp = media_client.download(job, j["out"], os.path.join(dest_dir, os.path.basename(str(j["out"]))))
+    except media_client.MediaError as e:
+        return (404 if e.status == 404 else 502), {"error": "결과를 못 받음: %s" % e.msg}, None
     rec = _upsert_asset(fp, kind, "edited" if str(j.get("kind", "")).startswith("edit.") else "other",
                         {"action": j.get("kind"), "job_id": job, "project_id": pid, "provider": j.get("engine")}, pid)
     return 200, {"ok": True, "asset": rec["id"], "href": "/a/" + rec["id"]}, None
@@ -788,9 +793,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(200, f.read(), "text/html; charset=utf-8")
         mf = re.match(r"^/live-files/([0-9a-f]{6,32})/(.+)$", path)
         if mf:
-            fp, ctype = live.resolve_file(mf.group(1), mf.group(2))
-            if fp:
-                return self._send_file_ranged(fp, ctype)
+            if _LIVE_REL.match(mf.group(2)):
+                return live.stream_file(self, mf.group(1), mf.group(2))
             return self._send(404, {"error": "not found"})
         if path == "/favicon.ico":                 # 브라우저 자동 요청 — 404 로그 대신 빈 응답
             return self._send(204, b"", "image/x-icon")
@@ -852,25 +856,7 @@ class Handler(BaseHTTPRequestHandler):
             pass
 
     def _stream_live(self, job):
-        d = live.job_dir(job)
-        if not d:
-            return self._send(404, {"error": "unknown job"})
-        try:
-            after = int(self.headers.get("Last-Event-ID") or parse_qs(urlparse(self.path).query).get("after", ["0"])[0])
-        except ValueError:
-            after = 0
-        self.send_response(200)
-        self.send_header("Content-Type", "text/event-stream; charset=utf-8")
-        self.send_header("Cache-Control", "no-cache")
-        self.send_header("X-Accel-Buffering", "no")
-        self.end_headers()
-        try:
-            for chunk in live.sse_chunks(d, after):
-                self.wfile.write(chunk)
-                self.wfile.flush()
-        except (BrokenPipeError, ConnectionResetError):
-            pass  # 탭을 닫음 — 흐름 끝
-        self.close_connection = True
+        live.stream_events(self, job)       # API 의 SSE 를 그대로 이어 줌(Last-Event-ID·?after=)
 
     def _dispatch(self):
         path = urlparse(self.path).path
