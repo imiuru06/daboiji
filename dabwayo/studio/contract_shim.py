@@ -109,8 +109,8 @@ def _wait(job, timeout):
         try:
             j = media_client.job(job)
         except MediaError as e:
-            if e.status == 404:
-                j = {}
+            if e.status == 404 or e.status >= 500:
+                j = {}              # API 재시작·일시 불통(502·503)은 마감까지 다시 묻는다 — 바로 그만두면 실행기는 도는데 자리만 풀려 같은 작업이 겹친다
             else:
                 raise
         if j.get("status") in ("done", "error", "cancelled", "failed"):

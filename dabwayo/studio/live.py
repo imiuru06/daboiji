@@ -122,7 +122,8 @@ def stream_file(handler, job, rel):
 RERUN_KINDS = ("edit.autocut",)
 RERUN_MAX_SHOTS = 500
 RERUN_MAX_RUNNING = 2
-RERUN_SLOT_TTL_S = 120
+RERUN_SLOT_TTL_S = 120       # API 가 그 작업을 모른다(404)면 이 시간 뒤 슬롯을 푼다(맡기다 실패한 흔적)
+RERUN_SLOT_MAX_S = 3600      # API 가 안 닿아 상태를 모를 때 슬롯을 붙잡아 두는 상한
 _reruns = {}                 # 새 job_id → {"state": starting|exited, "rc", "out"} — 작업 폴더가 생기기 전 화면이 묻는다
 _rerun_lock = threading.Lock()
 
@@ -174,27 +175,52 @@ def rerun(job, body):
         shots = clean_shots((body or {}).get("shots"), _src_duration(j))
     except ValueError as e:
         return 400, {"error": str(e)}
+    _refresh_slots()
     with _rerun_lock:
-        if len(_reruns) > 200:   # 끝난 기록은 오래된 것부터 버림(화면은 작업 폴더가 생기면 더 묻지 않음)
-            for k in [k for k, r in _reruns.items() if r["state"] == "exited"][:100]:
+        if len(_reruns) > 200:   # 끝난 기록·오래 묵은 starting 기록은 오래된 것부터 버림(화면은 작업 폴더가 생기면 더 묻지 않음)
+            now = time.time()
+            for k in [k for k, r in _reruns.items() if r["state"] == "exited" or now - r.get("at", now) >= RERUN_SLOT_MAX_S][:100]:
                 del _reruns[k]
-        now = time.time()      # 화면이 상태를 안 물어도(탭 닫음) 슬롯이 새지 않게 — 오래된 starting 은 셈에서 뺀다
-        if sum(1 for r in _reruns.values() if r["state"] == "starting" and now - r.get("at", now) < RERUN_SLOT_TTL_S) >= RERUN_MAX_RUNNING:
+        if sum(1 for r in _reruns.values() if r.get("slot")) >= RERUN_MAX_RUNNING:
             return 429, {"error": "다시 만들기가 이미 %d개 도는 중" % RERUN_MAX_RUNNING}
         new = secrets.token_hex(6)
-        _reruns[new] = {"state": "starting", "rc": None, "out": "", "from": job, "at": time.time()}
+        _reruns[new] = {"state": "starting", "rc": None, "out": "", "from": job, "at": time.time(), "slot": True}
     try:
         media_client.submit(j["kind"], {"from_job": job, "shots": ",".join("%.3f-%.3f" % (s, e) for s, e in shots)},
                             job_id=new, requester="dabwayo-studio")
     except MediaError as e:
         with _rerun_lock:
-            _reruns[new].update(state="exited", rc=-1, out=e.msg[:300])
+            _reruns[new].update(state="exited", rc=-1, out=e.msg[:300], slot=False)
         status, payload = _err(e)
         return status, {"error": "실행기에 못 맡김: %s" % e.msg}
     with _rerun_lock:
         _reruns[new].update(state="starting", submitted=True)      # 폴더가 생기거나 실패할 때까지 starting — 동시 상한이 옛날처럼 걸림
     return 202, {"ok": True, "job_id": new, "href": "/live/" + new, "shots": len(shots),
                  "out_duration": round(sum(e - s for s, e in shots), 3)}
+
+
+def _refresh_slots():
+    """슬롯(slot)은 화면이 폴링하는지와 무관하게 API 가 그 작업을 끝났다고 할 때까지 잡는다(옛 동작: 실행기 프로세스가 끝날 때까지).
+    API 가 모르는 작업(404)은 TTL, 안 닿으면(그 밖 오류) 상한 시간까지 붙잡는다."""
+    with _rerun_lock:
+        todo = [(k, r.get("at", 0)) for k, r in _reruns.items() if r.get("slot")]
+    now = time.time()
+    for k, at in todo:
+        try:
+            j = media_client.job(k)
+        except MediaError as e:
+            if e.status == 404 and now - at >= RERUN_SLOT_TTL_S:
+                free = True
+            elif e.status != 404 and now - at >= RERUN_SLOT_MAX_S:
+                free = True
+            else:
+                free = False
+        else:
+            free = j.get("status") in TERMINAL or j.get("status") == "failed" or (j.get("exit") or {}).get("state") == "exited"
+        if free:
+            with _rerun_lock:
+                if k in _reruns:
+                    _reruns[k]["slot"] = False
 
 
 def rerun_status(new):

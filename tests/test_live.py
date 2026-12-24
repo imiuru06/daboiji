@@ -303,3 +303,70 @@ def test_asset_registers_result_downloaded_from_api(studio, media_api, tmp_path,
     assert d["ok"] and d["href"].startswith("/a/")
     from dabwayo.service import OUTPUT_DIR
     assert (pathlib.Path(OUTPUT_DIR) / "live_assets" / "abc123" / "out.mp4").read_bytes() == bytes(range(256)) * 4
+
+
+def test_rerun_slot_held_until_api_reports_finished(studio, media_api, monkeypatch):
+    """다시 만들기 동시 상한(2)은 화면 폴링·TTL 이 아니라 API 가 끝났다고 할 때까지 슬롯을 잡는다(검토 D1). 404 는 TTL 뒤, 안 닿으면 상한 시간 뒤에 풀린다."""
+    from dabwayo.studio import live
+    from dabwayo.studio.media_client import MediaError
+    base, live_dir = studio
+    _rerun_job(live_dir)
+    states, orig = {}, live.media_client.job
+
+    def fake_job(j):
+        if j in states:
+            v = states[j]
+            if isinstance(v, Exception):
+                raise v
+            return v
+        if j in live._reruns:
+            raise MediaError(404, "unknown job")
+        return orig(j)
+    monkeypatch.setattr(live.media_client, "job", fake_job)
+    monkeypatch.setattr(live.media_client, "submit", lambda *a, **k: {})
+    live._reruns.clear()
+
+    def go():
+        return live.rerun("abc123", {"shots": [[0, 2]]})
+    ids = []
+    for _ in range(2):
+        st, p = go()
+        assert st == 202
+        ids.append(p["job_id"])
+        states[p["job_id"]] = {"status": "running"}
+    assert go()[0] == 429
+    live.rerun_status(ids[0])                                    # 화면이 폴링해 /live/<id> 로 넘어가도(state exited) 슬롯은 그대로
+    assert live._reruns[ids[0]]["state"] == "exited" and go()[0] == 429
+    states[ids[0]] = {"status": "done", "exit": {"state": "exited"}}
+    st, p = go()
+    assert st == 202                                              # 끝난 만큼만 풀림
+    states[p["job_id"]] = MediaError(502, "unreachable")          # API 가 안 닿으면 상한 시간 전엔 붙잡음
+    assert go()[0] == 429
+    del states[ids[1]]                                            # API 가 모름(404) + TTL 지남 → 풀림
+    live._reruns[ids[1]]["at"] -= live.RERUN_SLOT_TTL_S + 1
+    assert go()[0] == 202
+
+
+@pytest.mark.parametrize("errs,want", [
+    ([502, 503], "done"),        # API 재시작·일시 불통은 마감까지 다시 묻는다(검토 D3 — 바로 그만두면 실행기는 도는데 자리만 풀림)
+    ([404], "done"),
+    ([401], 401),                # 인증 오류는 다시 물어도 소용없음 — 그대로 올림
+])
+def test_shim_wait_survives_transient_status_errors(monkeypatch, errs, want):
+    from dabwayo.studio import contract_shim
+    from dabwayo.studio.media_client import MediaError
+    seq = [MediaError(s, "x") for s in errs] + [{"status": "done"}]
+
+    def fake_job(_j):
+        v = seq.pop(0)
+        if isinstance(v, Exception):
+            raise v
+        return v
+    monkeypatch.setattr(contract_shim.media_client, "job", fake_job)
+    monkeypatch.setenv("DABWAYO_MEDIA_POLL_S", "0.01")
+    if isinstance(want, int):
+        with pytest.raises(MediaError) as ei:
+            contract_shim._wait("abc123", 5)
+        assert ei.value.status == want
+    else:
+        assert contract_shim._wait("abc123", 5)["status"] == want
