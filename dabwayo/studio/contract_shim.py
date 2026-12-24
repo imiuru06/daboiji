@@ -42,6 +42,7 @@ EDGE_VOICE = re.compile(r"^[a-z]{2,3}-[A-Z]{2}-\w+Neural$")     # 퇴역한 edge
 AUDIO_CT = {"wav": "audio/wav", "mp3": "audio/mpeg", "flac": "audio/flac"}
 NOT_JSON = "계약 POST 는 Content-Type: application/json 만"
 CANCEL_GRACE = 30
+SETTLE_S = 40            # done 뒤 실행기 종료 기록을 기다리는 최대 초(결과 자산 등록 POST 30초 + 여유)
 POLL_S = 0.5            # 제출한 작업 상태를 묻는 간격(시험은 환경변수 DABWAYO_MEDIA_POLL_S 로 줄임)
 _lock = threading.Lock()
 _running = 0
@@ -118,6 +119,19 @@ def _wait(job, timeout):
     return None
 
 
+def _settle(job, res):
+    """done 이 보여도 실행기 종료 기록(exit.result — 엔진·화자)은 조금 늦게 생긴다(결과 자산 등록이 끝나야 실행기가 끝남) — 잠시 더 기다린다."""
+    poll = float(os.environ.get("DABWAYO_MEDIA_POLL_S") or POLL_S)
+    end = time.time() + SETTLE_S
+    while (res.get("exit") or {}).get("state") != "exited" and time.time() < end:
+        time.sleep(poll)
+        try:
+            res = media_client.job(job)
+        except MediaError:
+            break
+    return res
+
+
 def _run(kind, args, out_name=None, convert_to=None):
     """AIStack 미디어 API 로 계약 작업을 제출해 (status, payload, ctype, 응답 머리 dict|None). 결과는 API 가 내준 바이트."""
     global _running
@@ -133,14 +147,20 @@ def _run(kind, args, out_name=None, convert_to=None):
         params["response_format"] = "wav"      # 엔진에는 늘 wav — mp3·flac 은 여기서 ffmpeg 로 바꾼다
     try:
         try:
-            media_client.submit(kind, params, job_id=job)
+            media_client.submit(kind, params, job_id=job, requester="dabwayo-mcp")
             res = _wait(job, TIMEOUT[kind])
+            res = _settle(job, res)
             if res is None:
                 try:
                     media_client.cancel(job)            # 실행기가 단계 사이에 보고 엔진 쪽 작업까지 멈춘다
                 except MediaError:
                     pass
                 res = _wait(job, CANCEL_GRACE)
+                if res is None:                          # 단계 사이에 취소를 못 봤다 — 실행기 프로세스를 끝낸다(옛 p.kill() 과 같음)
+                    try:
+                        media_client.cancel(job, force=True)
+                    except MediaError:
+                        pass
                 return 504, {"error": "계약 실행 시간 초과", "job_id": job}, None, None
             if res.get("status") != "done":
                 ex = (res.get("exit") or {}).get("result") or {}

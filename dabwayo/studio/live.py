@@ -182,14 +182,14 @@ def rerun(job, body):
         _reruns[new] = {"state": "starting", "rc": None, "out": "", "from": job}
     try:
         media_client.submit(j["kind"], {"from_job": job, "shots": ",".join("%.3f-%.3f" % (s, e) for s, e in shots)},
-                            job_id=new)
+                            job_id=new, requester="dabwayo-studio")
     except MediaError as e:
         with _rerun_lock:
             _reruns[new].update(state="exited", rc=-1, out=e.msg[:300])
         status, payload = _err(e)
         return status, {"error": "실행기에 못 맡김: %s" % e.msg}
     with _rerun_lock:
-        _reruns[new].update(state="submitted")
+        _reruns[new].update(state="starting", submitted=True)      # 폴더가 생기거나 실패할 때까지 starting — 동시 상한이 옛날처럼 걸림
     return 202, {"ok": True, "job_id": new, "href": "/live/" + new, "shots": len(shots),
                  "out_duration": round(sum(e - s for s, e in shots), 3)}
 
@@ -200,7 +200,7 @@ def rerun_status(new):
         r = dict(_reruns.get(new) or {})
     if not r:
         return 404, {"error": "unknown rerun"}
-    if r["state"] == "submitted":
+    if r["state"] in ("submitted", "starting"):
         try:
             j = media_client.job(new)
         except MediaError as e:
@@ -215,6 +215,9 @@ def rerun_status(new):
             r["state"] = "starting"
         else:
             r.update(state="exited", rc=0)       # 폴더가 생겼으면 화면은 /live/<id> 로 넘어간다
+        with _rerun_lock:                        # 끝난 것은 표에도 반영 — 동시 상한·정리가 맞게
+            if new in _reruns and r["state"] == "exited":
+                _reruns[new].update(state="exited", rc=r.get("rc"), out=r.get("out", ""))
     if r["state"] == "exited" and r["rc"] not in (0, None):
         last = (r["out"].strip().splitlines() or [""])[-1]
         try:

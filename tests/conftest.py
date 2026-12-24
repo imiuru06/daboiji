@@ -157,9 +157,11 @@ class FakeMediaApi:
             (d / "events.jsonl").write_text(json.dumps({"seq": 1, "type": "queued"}) + "\n")
             (d / "job.json").write_text(json.dumps({"job_id": job, "kind": kind, "status": "done" if ok else "error", "out": out if ok else None,
                                                      "engine": "eng", "error": None if ok else "boom"}))
-            (d / ".exit.json").write_text(json.dumps({"state": "exited", "rc": 0 if ok else 1,
-                                                       "result": {"ok": ok, "engine": "eng", "voice": (body["params"].get("voice") or ""),
-                                                                  "error": None if ok else "boom"}}))
+            ex = json.dumps({"state": "exited", "rc": 0 if ok else 1,
+                             "result": {"ok": ok, "engine": "eng", "voice": (body["params"].get("voice") or ""),
+                                        "error": None if ok else "boom"}})
+            # 실제 서버 순서: job.json(done)이 먼저, 종료 기록(.exit.json)은 실행기가 끝난 뒤라 조금 늦다
+            threading.Timer(0.15, lambda: (d / ".exit.json").write_text(ex)).start()
         return 202, {"ok": True, "job_id": job, "status": "accepted"}
 
 

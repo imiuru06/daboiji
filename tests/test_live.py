@@ -202,7 +202,7 @@ def test_rerun_validates_and_hands_ids_to_api(studio, media_api, shots, status, 
         return
     new = body["job_id"]
     assert body["href"] == "/live/" + new and body["out_duration"] == 6.5
-    assert media_api.submits == [{"kind": "edit.autocut", "params": {"from_job": "abc123", "shots": "0.000-3.500,6.000-9.000"}, "job_id": new}]
+    assert media_api.submits == [{"kind": "edit.autocut", "params": {"from_job": "abc123", "shots": "0.000-3.500,6.000-9.000"}, "job_id": new, "requester": "dabwayo-studio"}]
     assert "/x/src.mp4" not in json.dumps(media_api.submits)
     assert json.loads(_get(base + "/api/live/rerun/" + new)[2])["state"] == "starting"          # 접수만 — 작업 폴더 전
     assert _get(base + "/api/live/" + new)[0] == 404                                              # 화면은 이 상태를 보고 기다린다

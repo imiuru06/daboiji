@@ -85,8 +85,10 @@ def call_json(method, path, body=None, timeout=15):
     return v
 
 
-def submit(kind, params, job_id=None, project_id=None):
+def submit(kind, params, job_id=None, project_id=None, requester=None):
     body = {"kind": kind, "params": params}
+    if requester:
+        body["requester"] = requester      # 장부·화면의 「요청자」(예: dabwayo-studio = 사람 수정) — 호출자 이름과 별개
     if job_id:
         body["job_id"] = job_id
     if project_id:
@@ -102,8 +104,8 @@ def jobs(limit=40):
     return call_json("GET", "/v1/jobs?limit=%d" % limit)
 
 
-def cancel(job_id):
-    return call_json("POST", "/v1/jobs/%s/cancel" % job_id)
+def cancel(job_id, force=False):
+    return call_json("POST", "/v1/jobs/%s/cancel%s" % (job_id, "?force=1" if force else ""))
 
 
 def read_file(job_id, rel, timeout=120):
@@ -120,7 +122,7 @@ def download(job_id, rel, dest, timeout=300):
     """결과 파일을 dest 로 내려받는다(.part 에 쓰고 옮김 — 반쪽 파일을 남기지 않음)."""
     from urllib.parse import quote
     r = open_url("GET", "/v1/jobs/%s/files/%s" % (job_id, quote(rel, safe="/")), timeout=timeout)
-    tmp = dest + ".part"
+    tmp = "%s.%d.part" % (dest, os.getpid() ^ id(r))
     try:
         with open(tmp, "wb") as f:
             while True:
@@ -128,7 +130,13 @@ def download(job_id, rel, dest, timeout=300):
                 if not buf:
                     break
                 f.write(buf)
+        os.replace(tmp, dest)
+    except BaseException:
+        try:
+            os.replace(tmp, tmp + ".failed")      # 반쪽 파일은 숨긴 이름으로 비킴(지우지 않음)
+        except OSError:
+            pass
+        raise
     finally:
         r.close()
-    os.replace(tmp, dest)
     return dest
