@@ -211,12 +211,12 @@ function jobPage(job) {
     b.textContent = '샷 ' + n + '개 · 완료 ' + d + (run ? ' · 자르는 중 #' + (run.i + 1) : '') + (fold ? '  — 모두 보기' : '  — 접기'); };
   $('sbSum').onclick = function () { sbOpen = $('sbSum').getAttribute('aria-expanded') !== 'true'; sbSum(sbList); };
   // 타임라인·미리보기는 쓰는 작업만(자동 컷, 또는 timeline·frame 이벤트가 온 작업). TTS 처럼 진행을 못 내는 엔진은 단계 경과 시간
-  let hasTL = false, evT = Date.now(), stageT = 0;
+  let hasTL = false, evT = Date.now(), stageT = 0, etaTick = false;   // etaTick = 상단 글을 경과 타이머가 썼음(다음 이벤트에 지움)
   const layout = function () { const cut = jobKind === 'edit.autocut';
     $('secTL').classList.toggle('hide', !cut && !hasTL); $('secPreview').classList.toggle('hide', !cut && !frames); };
   const quiet = setInterval(function () { if (done) { clearInterval(quiet); return; }
     if (stage && stageT && Date.now() - evT > 3000) { const n = Math.round((Date.now() - stageT) / 1000);   // 기록 없는 동안 단계 경과
-      $('eta').textContent = stage === 'load' ? '모델 불러오는 중 ' + n + '초째' + (loadExp ? ' · 예상 ' + D.fmt(loadExp) : '') : stgName(stage) + ' ' + n + '초째'; } }, 1000);
+      etaTick = true; $('eta').textContent = stage === 'load' ? '모델 불러오는 중 ' + n + '초째' + (loadExp ? ' · 예상 ' + D.fmt(loadExp) : '') : stgName(stage) + ' ' + n + '초째'; } }, 1000);
   // 완료 뒤 원본/결과 A/B — 같은 순간끼리(계획의 조각 a↔s). 원본은 실행기가 만든 저해상 사본(proxy 이벤트)
   let abMode = 'out';        // 지금 재생기가 보이는 쪽 — 결과 시간축 이동(seek)은 원본일 때 원본 시각으로 바꿔 간다
   const outToSrc = function (t) { if (!plan) return null; const k = plan.find(function (x) { return x.a != null && t >= x.a && t < x.b; });
@@ -380,7 +380,7 @@ function jobPage(job) {
     lastAt = Date.now();
     es = new EventSource(api + '/events' + (lastSeq ? '?after=' + lastSeq : ''));
     es.onmessage = function (e) { let ev; try { ev = JSON.parse(e.data); } catch (_) { return; }
-      lastAt = Date.now(); backoff = 1000; if (ev.seq) { if (ev.seq <= lastSeq) return; lastSeq = ev.seq; } evT = Date.now(); if (/초째$/.test($('eta').textContent)) $('eta').textContent = '';
+      lastAt = Date.now(); backoff = 1000; if (ev.seq) { if (ev.seq <= lastSeq) return; lastSeq = ev.seq; } evT = Date.now(); if (etaTick) { etaTick = false; $('eta').textContent = ''; }
       if (ev.kind) { setKind(ev.kind); } if (ev.engine) $('engine').textContent = ev.engine + (human ? ' · 사람 수정' : '');
       switch (ev.type) {
         case 'stage': if (stages[stages.length - 1] !== ev.stage) { stages.push(ev.stage); stageT = Date.parse(ev.at) || Date.now(); } stage = ev.stage; drawSteps(); status(ev.stage === 'gpu_wait' ? 'waiting' : 'running');
