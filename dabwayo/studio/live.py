@@ -216,7 +216,9 @@ def _refresh_slots():
             else:
                 free = False
         else:
-            free = j.get("status") in TERMINAL or j.get("status") == "failed" or (j.get("exit") or {}).get("state") == "exited"
+            # API 가 「아직 running」만 답해도(실행기가 API 재시작 뒤 끝 이벤트 없이 죽은 고아 작업) 상한 시간 뒤엔 푼다
+            free = (j.get("status") in TERMINAL or j.get("status") == "failed" or (j.get("exit") or {}).get("state") == "exited"
+                    or now - at >= RERUN_SLOT_MAX_S)
         if free:
             with _rerun_lock:
                 if k in _reruns:

@@ -345,6 +345,11 @@ def test_rerun_slot_held_until_api_reports_finished(studio, media_api, monkeypat
     del states[ids[1]]                                            # API 가 모름(404) + TTL 지남 → 풀림
     live._reruns[ids[1]]["at"] -= live.RERUN_SLOT_TTL_S + 1
     assert go()[0] == 202
+    for k in list(live._reruns):                                  # API 가 계속 running 만 답하는 고아 작업 — 상한 시간 뒤엔 풀림(재검토)
+        states[k] = {"status": "running"}
+        live._reruns[k]["slot"] = True
+        live._reruns[k]["at"] -= live.RERUN_SLOT_MAX_S + 1
+    assert go()[0] == 202
 
 
 @pytest.mark.parametrize("errs,want", [
