@@ -14,13 +14,13 @@ from typing import Optional
 
 HEADER = "X-Dabwayo-Caller"
 DEFAULT = "dabwayo-mcp"
-_RX = re.compile(r"^[a-z0-9][a-z0-9_-]{1,40}$")
+_RX = re.compile(r"[a-z0-9][a-z0-9_-]{1,40}")
 
 CALLER: contextvars.ContextVar = contextvars.ContextVar("dabwayo_caller", default=None)
 
 
 def valid(name) -> bool:
-    return isinstance(name, str) and bool(_RX.match(name))
+    return isinstance(name, str) and bool(_RX.fullmatch(name))
 
 
 def clean(name) -> Optional[str]:
