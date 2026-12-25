@@ -242,6 +242,10 @@ _PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGA
      200, "audio/wav", "speech.tts", {"input": "안녕", "voice": "소희"}, []),                                   # 한글 화자도 응답 머리가 안 깨짐
     ("/contract/generate", {"prompt": "boat", "mode": "i2v", "image_b64": _PNG, "num_frames": 49, "width": 512.0}, {}, False,
      200, "video/mp4", "gen.video", {"input": "boat", "width": 512, "frames": 49, "image_b64": _PNG}, []),
+    ("/contract/v1/audio/speech", {"input": "안녕"}, {"X-Dabwayo-Caller": "media-exec"}, False,
+     200, "audio/wav", "speech.tts", {"input": "안녕"}, []),                                                   # MCP 가 실은 에이전트 이름이 장부 요청자로(항목 1339)
+    ("/contract/generate", {"prompt": "boat"}, {"X-Dabwayo-Caller": "Bad Name"}, False,
+     200, "video/mp4", "gen.video", {"input": "boat"}, []),                                                    # 모양이 틀린 이름은 기본 dabwayo-mcp
     ("/contract/v1/audio/speech", {"input": "--engine=paid-x"}, {}, False,
      200, "audio/wav", "speech.tts", {"input": "--engine=paid-x"}, ["engine"]),                               # 글이 옵션이 되지 않음(값은 JSON 으로만 감)
     ("/contract/generate", {"prompt": "boat"}, {"X-Forwarded-For": "100.1.2.3"}, False, 403, None, None, None, None),   # tailscale 앞단 거친 요청
@@ -272,6 +276,8 @@ def test_contract_shim_routes(studio, media_api, tmp_path, monkeypatch, path, bo
     sub = media_api.submits[0]
     assert sub["params"].pop("response_format", None) == ("wav" if kind == "speech.tts" else None)     # 엔진에는 늘 wav
     assert sub["kind"] == kind and sub["params"] == params and not set(absent) & set(sub["params"])
+    want_req = headers.get("X-Dabwayo-Caller") if headers.get("X-Dabwayo-Caller", "").islower() else "dabwayo-mcp"
+    assert sub.get("requester") == want_req                                                              # 항목 1339: 에이전트 이름 또는 기본값
     assert "out" not in sub["params"] and sub["job_id"]                                    # 결과 위치는 API 가 정함 — 경로를 넘기지 않음
     if ctype.startswith("audio/"):                                      # 엔진에는 늘 wav, mp3 는 shim 이 바꿈(wav 만 내는 폴백도 경로에 남게)
         assert data[:4] == b"RIFF" if ctype == "audio/wav" else (data[:3] == b"ID3" or data[:2] in (b"\xff\xfb", b"\xff\xf3", b"\xff\xf2"))

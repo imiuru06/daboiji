@@ -39,7 +39,8 @@ class RemoteTTSProvider(VoiceProvider):
         url = os.environ.get(ENV_URL, "").rstrip("/")
         if not url:
             raise TTSError(f"set {ENV_URL} to your TTS server")
-        headers = {}
+        from .. import caller_ctx
+        headers = dict(caller_ctx.headers())      # 부른 에이전트 이름(항목 1339) — 계약 shim 이 장부 요청자로 씀
         key = os.environ.get(ENV_KEY)
         if key:
             headers["Authorization"] = f"Bearer {key}"

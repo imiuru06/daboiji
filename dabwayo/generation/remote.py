@@ -76,7 +76,8 @@ class RemoteHTTPProvider(VideoGenProvider):
         return True, f"remote endpoint {self.base_url}"
 
     def _headers(self) -> dict:
-        h = {"Content-Type": "application/json"}
+        from .. import caller_ctx
+        h = {"Content-Type": "application/json", **caller_ctx.headers()}    # 부른 에이전트 이름(항목 1339)
         if self.api_key:
             h["Authorization"] = f"Bearer {self.api_key}"
         return h

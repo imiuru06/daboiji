@@ -24,6 +24,7 @@ from urllib.parse import parse_qs, urlparse
 from .. import capabilities as engine_capabilities
 from .. import mcp_server as M
 from ..service import OUTPUT_DIR, STORE
+from .. import caller_ctx
 from . import contract_shim, guide, listing, live, media_client
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -182,7 +183,8 @@ def _contract(h, fn, *a):
     why = contract_shim.local_only(h) or contract_shim.json_only(h)
     if why:
         return (415 if why == contract_shim.NOT_JSON else 403), {"error": why}, None
-    status, payload, ctype, hdrs = fn(*a)
+    caller = caller_ctx.clean(h.headers.get(caller_ctx.HEADER))      # 부른 에이전트 이름(항목 1339) — 모양이 틀리면 기본 dabwayo-mcp
+    status, payload, ctype, hdrs = fn(*a, caller=caller)
     return (status, payload, ctype, hdrs) if hdrs else (status, payload, ctype)
 
 

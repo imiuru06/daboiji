@@ -33,6 +33,7 @@ import threading
 import time
 from urllib.parse import quote
 
+from .. import caller_ctx
 from . import media_client
 from .media_client import MediaError
 
@@ -132,7 +133,7 @@ def _settle(job, res):
     return res
 
 
-def _run(kind, args, out_name=None, convert_to=None):
+def _run(kind, args, out_name=None, convert_to=None, caller=None):
     """AIStack 미디어 API 로 계약 작업을 제출해 (status, payload, ctype, 응답 머리 dict|None). 결과는 API 가 내준 바이트."""
     global _running
     if not media_client.enabled():
@@ -147,7 +148,7 @@ def _run(kind, args, out_name=None, convert_to=None):
         params["response_format"] = "wav"      # 엔진에는 늘 wav — mp3·flac 은 여기서 ffmpeg 로 바꾼다
     try:
         try:
-            media_client.submit(kind, params, job_id=job, requester="dabwayo-mcp")
+            media_client.submit(kind, params, job_id=job, requester=caller_ctx.clean(caller) or caller_ctx.DEFAULT)
             res = _wait(job, TIMEOUT[kind])
             if res is None:
                 try:
@@ -187,7 +188,7 @@ def _run(kind, args, out_name=None, convert_to=None):
     return 200, data, ctype, {"X-Engine": quote(str(engine or ""), safe=""), "X-Voice": quote(str(voice or ""), safe="")}
 
 
-def speech(body, legacy=False):
+def speech(body, legacy=False, caller=None):
     """OpenAI 호환(또는 옛 /synthesize) → speech.tts."""
     text = (body.get("text") if legacy else body.get("input")) or ""
     if not isinstance(text, str) or not text.strip():
@@ -212,10 +213,10 @@ def speech(body, legacy=False):
         except ValueError as e:
             return 400, {"error": str(e)}, None, None
     # 엔진에는 늘 wav — 모든 엔진(wav 만 내는 폴백 포함)이 경로에 남고, mp3·flac 은 여기서 ffmpeg 로 바꾼다
-    return _run("speech.tts", args, convert_to=None if fmt == "wav" else fmt)
+    return _run("speech.tts", args, convert_to=None if fmt == "wav" else fmt, caller=caller)
 
 
-def generate(body):
+def generate(body, caller=None):
     """옛 /generate 계약 → gen.video(첫 그림이 있으면 i2v)."""
     prompt = body.get("prompt") or ""
     if not isinstance(prompt, str) or not prompt.strip():
@@ -240,4 +241,4 @@ def generate(body):
             return 400, {"error": "image_b64 는 png·jpg"}, None, None
         args["image_b64"] = body["image_b64"]       # API 가 자기 입력 폴더에 파일로 둔다
     args["_job"] = job
-    return _run("gen.video", args)
+    return _run("gen.video", args, caller=caller)
